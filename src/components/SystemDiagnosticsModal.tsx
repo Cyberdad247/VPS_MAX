@@ -23,6 +23,8 @@ import {
   Info
 } from 'lucide-react';
 import { OmarchyManager } from '../utils/OmarchyManager';
+import { useCamelotRuntime } from '../runtime/CamelotRuntimeContext';
+import { NukgGlyphContractWorkbench } from './controlplane/NukgGlyphContractWorkbench';
 
 export interface VpsDiagnosticsData {
   timestamp: string;
@@ -98,13 +100,14 @@ interface SystemDiagnosticsModalProps {
   onOptimizeMemory?: () => void;
 }
 
-type TabType = 'overview' | 'bottlenecks' | 'cpu' | 'ram' | 'storage' | 'processes';
+type TabType = 'overview' | 'bottlenecks' | 'cpu' | 'ram' | 'storage' | 'processes' | 'contracts';
 
 export const SystemDiagnosticsModal: React.FC<SystemDiagnosticsModalProps> = ({
   isOpen,
   onClose,
   onOptimizeMemory
 }) => {
+  const runtime = useCamelotRuntime();
   const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [data, setData] = useState<VpsDiagnosticsData | null>(null);
   const [isLive, setIsLive] = useState<boolean>(true);
@@ -1056,7 +1059,8 @@ export const SystemDiagnosticsModal: React.FC<SystemDiagnosticsModalProps> = ({
             { id: 'cpu', label: 'CPU & Load', icon: Cpu },
             { id: 'ram', label: 'RAM & Cgroups', icon: Database },
             { id: 'storage', label: 'NVMe & VFS I/O', icon: HardDrive },
-            { id: 'processes', label: `Processes (${data?.processes.length ?? 0})`, icon: Layers }
+            { id: 'processes', label: `Processes (${data?.processes.length ?? 0})`, icon: Layers },
+            { id: 'contracts', label: 'Contracts & Traces', icon: ShieldCheck }
           ].map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -1866,6 +1870,28 @@ export const SystemDiagnosticsModal: React.FC<SystemDiagnosticsModalProps> = ({
                   </tbody>
                 </table>
               </div>
+            </div>
+          )}
+
+          {/* TAB 7: CAMELOT-VPS v3 CONTRACTS, GLYPHS & TELEMETRY ENVELOPES */}
+          {activeTab === 'contracts' && (
+            <div className="space-y-3">
+              <div className="p-3 border border-cyan-900/60 bg-[#050a17] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                <div>
+                  <span className="text-cyan-300 font-semibold">Camelot-VPS Native Release:</span>{' '}
+                  <span className="text-white">{runtime.controlPlane?.nativeRelease.releaseTag ?? 'v1.0.0-native'}</span>
+                  <span className="mx-1.5 text-slate-600">·</span>
+                  <span className="text-slate-400">ID {runtime.controlPlane?.nativeRelease.releaseId ?? '69afdb0f'}</span>
+                </div>
+                <span className="text-emerald-400">
+                  {runtime.controlPlane?.contracts.sets.reduce((sum, s) => sum + s.schemaCount, 0) ?? 31} locked v3 schemas · telemetry-not-authority
+                </span>
+              </div>
+              <NukgGlyphContractWorkbench
+                contracts={runtime.controlPlane?.contracts ?? null}
+                telemetry={runtime.controlPlane?.recentTelemetry ?? []}
+                onParseGlyph={runtime.parseGlyph}
+              />
             </div>
           )}
         </div>

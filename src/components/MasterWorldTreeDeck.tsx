@@ -60,6 +60,8 @@ import { SovereignWorldTreeScrollingExperience } from './SovereignWorldTreeScrol
 import { Interactive3DShowcase } from './Interactive3DShowcase';
 import { FixedThreeUiOverlay } from './FixedThreeUiOverlay';
 import { useCamelotRuntime } from '../runtime/CamelotRuntimeContext';
+import { BifrostFiveGateConsole } from './controlplane/BifrostFiveGateConsole';
+import { NukgGlyphContractWorkbench } from './controlplane/NukgGlyphContractWorkbench';
 
 interface MasterWorldTreeDeckProps {
   vitals?: any;
@@ -219,6 +221,8 @@ export const MasterWorldTreeDeck: React.FC<MasterWorldTreeDeckProps> = ({
   const [breatheModeActive, setBreatheModeActive] = useState<boolean>(true);
   const [simulatedRamMB, setSimulatedRamMB] = useState<number | null>(null);
   const [showRespirationPanel, setShowRespirationPanel] = useState<boolean>(false);
+  const [showBifrostPortal, setShowBifrostPortal] = useState<boolean>(false);
+  const [portalTab, setPortalTab] = useState<'bifrost' | 'glyphs'>('bifrost');
 
   const liveRamUsedMB = runtime.cloudBrain?.host.ramUsedMB ?? vitals?.usedRamMB ?? 4890;
   const capacityMB = runtime.cloudBrain?.host.ramCapMB || 8192; // 8GB Boundary
@@ -800,11 +804,34 @@ export const MasterWorldTreeDeck: React.FC<MasterWorldTreeDeckProps> = ({
               audioEngine.playBrainSync();
               setActiveModal('twin_brains');
             }}
-            className="px-2.5 py-1 rounded-lg bg-[#2E0854]/90 hover:bg-[#2E0854] border border-purple-500/50 text-purple-200 text-[10px] font-bold flex items-center gap-1.5 transition-all shadow-[0_0_12px_rgba(192,132,252,0.3)] cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[#2E0854]/90 hover:bg-[#2E0854] border border-purple-500/50 text-purple-200 text-[10px] font-bold flex items-center gap-1.5 transition-all shadow-[0_0_12px_rgba(192,132,252,0.3)] cursor-pointer whitespace-nowrap shrink-0"
             title="Launch Open-Notebook & Twin Quantum Brains Studio"
           >
             <Brain className="w-3.5 h-3.5 text-purple-300" />
             <span className="hidden sm:inline">OPEN-NOTEBOOK</span>
+          </button>
+
+          {/* Bifrost 5-Gate & NUKG Glyph Portal */}
+          <button
+            onClick={() => {
+              audioEngine.playClick();
+              setShowBifrostPortal((prev) => !prev);
+            }}
+            className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              runtime.controlPlane?.bifrost.sealed
+                ? 'bg-rose-950/85 border-rose-500/70 text-rose-200 hover:bg-rose-900'
+                : showBifrostPortal
+                  ? 'bg-[#D4AF37] border-[#D4AF37] text-black'
+                  : 'bg-[#08101c] border-cyan-500/50 text-cyan-200 hover:border-[#D4AF37]'
+            }`}
+            title="Open Hermes + Heimdall 5-Gate Bifrost Portal & NUKG Glyph Codec"
+          >
+            {runtime.controlPlane?.bifrost.sealed ? (
+              <Lock className="w-3.5 h-3.5 text-rose-300" />
+            ) : (
+              <ShieldCheck className="w-3.5 h-3.5 text-cyan-300" />
+            )}
+            <span>BIFROST</span>
           </button>
 
           {/* Cinema / Clean Mode Toggle */}
@@ -1847,6 +1874,79 @@ export const MasterWorldTreeDeck: React.FC<MasterWorldTreeDeckProps> = ({
           />
         )}
       </Suspense>
+
+      {/* ================= WORLD TREE BIFROST 5-GATE & NUKG GLYPH PORTAL ================= */}
+      {showBifrostPortal && (
+        <div
+          className="fixed inset-0 z-[190] flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-6"
+          onClick={() => setShowBifrostPortal(false)}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[88vh] flex flex-col bg-[#050811] border border-[#D4AF37]/60 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-800 bg-[#080c17]">
+              <div>
+                <div className="text-xs font-bold text-[#D4AF37] tracking-wide">
+                  WORLD TREE BIFROST PORTAL · CAMELOT-VPS v3
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  Hermes Route Composer · Heimdall 5-Gate Validator · NUKG Glyph Codec
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPortalTab('bifrost')}
+                  className={`px-3 py-1.5 text-[11px] border font-semibold whitespace-nowrap cursor-pointer ${
+                    portalTab === 'bifrost'
+                      ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#f5df8c]'
+                      : 'border-slate-800 bg-[#060911] text-slate-400 hover:text-white'
+                  }`}
+                >
+                  5-Gate Bifrost
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPortalTab('glyphs')}
+                  className={`px-3 py-1.5 text-[11px] border font-semibold whitespace-nowrap cursor-pointer ${
+                    portalTab === 'glyphs'
+                      ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#f5df8c]'
+                      : 'border-slate-800 bg-[#060911] text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Glyphs &amp; Contracts
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowBifrostPortal(false)}
+                  className="px-2.5 py-1.5 text-xs border border-slate-700 bg-slate-900 text-slate-300 hover:text-white cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 overflow-y-auto flex-1">
+              {portalTab === 'bifrost' ? (
+                <BifrostFiveGateConsole
+                  bifrost={runtime.controlPlane?.bifrost ?? null}
+                  onSetSeal={runtime.setBifrostSeal}
+                  onToggleGate={runtime.setBifrostGate}
+                  onVerifyAllGates={runtime.verifyAllBifrostGates}
+                  onCross={runtime.crossBifrost}
+                />
+              ) : (
+                <NukgGlyphContractWorkbench
+                  contracts={runtime.controlPlane?.contracts ?? null}
+                  telemetry={runtime.controlPlane?.recentTelemetry ?? []}
+                  onParseGlyph={runtime.parseGlyph}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

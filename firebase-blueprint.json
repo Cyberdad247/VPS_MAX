@@ -1,0 +1,265 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated operator profile isolated by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "ResearchRun": {
+      "title": "ResearchRun",
+      "description": "Apex Stratum Deep Research or Google Search Grounded synthesis saved by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "query": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1000
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["search", "deep_research"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["running", "completed", "failed"]
+        },
+        "reportMarkdown": {
+          "type": "string",
+          "maxLength": 32000
+        },
+        "citationCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "query", "mode", "status", "reportMarkdown", "citationCount", "createdAt", "updatedAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Multi-turn role-based Gemini conversation thread owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "rolePersona": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "systemPrompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "modelId": {
+          "type": "string",
+          "enum": ["gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-4-neon", "gemini-4-carbon"]
+        },
+        "turnCount": {
+          "type": "number"
+        },
+        "lastMessagePreview": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "rolePersona", "systemPrompt", "modelId", "turnCount", "lastMessagePreview", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual turn inside a user-owned ChatThread subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "threadId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "model"]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16000
+        },
+        "modelUsed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "threadId", "role", "content", "modelUsed", "createdAt"]
+    },
+    "HermesMemory": {
+      "title": "HermesMemory",
+      "description": "Cloud-synced Hermes MEMORY.md and USER.md documents bounded to strict character limits.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memoryMd": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "userMd": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "memoryMd", "userMd", "createdAt", "updatedAt"]
+    },
+    "CreativeAsset": {
+      "title": "CreativeAsset",
+      "description": "Saved Roots Stratum creative outputs including sanitized SVG layers, video prompts, and Genie presets.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assetType": {
+          "type": "string",
+          "enum": ["svg", "video_prompt", "genie_preset", "hyperframe"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "payloadText": {
+          "type": "string",
+          "maxLength": 64000
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": ["16:9", "9:16", "1:1"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "assetType", "title", "prompt", "payloadText", "aspectRatio", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles readable and writable only by the matching authenticated user."
+    },
+    "/researchRuns/{runId}": {
+      "schema": { "$ref": "#/entities/ResearchRun" },
+      "description": "Apex Deep Research and Search Grounded findings owned by the authenticated user."
+    },
+    "/chatThreads/{threadId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Multi-turn role-based Gemini chat threads owned by the authenticated user."
+    },
+    "/chatThreads/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Immutable chat turns inside a user-owned ChatThread."
+    },
+    "/hermesMemories/{userId}": {
+      "schema": { "$ref": "#/entities/HermesMemory" },
+      "description": "User-owned Hermes MEMORY.md and USER.md state synced across sessions."
+    },
+    "/creativeAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/CreativeAsset" },
+      "description": "Saved Roots Studio SVG documents, video specs, and Genie presets owned by the user."
+    }
+  }
+}

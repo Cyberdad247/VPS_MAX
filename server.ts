@@ -1,10 +1,15 @@
 import express from 'express';
 import type { Request, Response } from 'express';
+import http from 'http';
 import os from 'os';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
+import { createControlPlaneModule } from './server/controlPlane';
+import { createForgeRouter } from './server/forgeRouter';
+import { createMultimodalRouter } from './server/multimodalRouter';
+import { attachLiveVoiceBridge } from './server/liveVoiceBridge';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -486,12 +491,21 @@ function buildCloudBrainSnapshot() {
     knights: KNIGHTS,
     quests: QUESTS,
     loot: LOOT_ARTIFACTS,
-    provenance: PROVENANCE
+    provenance: PROVENANCE,
+    controlPlane: controlPlane.getSnapshot()
   };
 }
 
 // SSE Client Registry
 const sseClients = new Set<Response>();
+
+const controlPlane = createControlPlaneModule({
+  getEpoch: () => authorityEpoch,
+  getSequence: () => sequenceCounter,
+  getWorkspaceId: () => os.hostname() || 'vps3573819',
+  appendProvenance,
+  broadcast: () => broadcastSnapshot('cloud-brain-sync')
+});
 
 function broadcastSnapshot(eventType = 'cloud-brain-sync') {
   const payload = JSON.stringify(buildCloudBrainSnapshot());
@@ -506,7 +520,15 @@ function broadcastSnapshot(eventType = 'cloud-brain-sync') {
 
 async function startServer() {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '1mb' }));
+  app.use(controlPlane.router);
+  app.use(
+    createForgeRouter({
+      appendProvenance,
+      broadcast: () => broadcastSnapshot('cloud-brain-sync')
+    })
+  );
+  app.use(createMultimodalRouter());
 
   // Health probe
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -747,7 +769,10 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const httpServer = http.createServer(app);
+  attachLiveVoiceBridge(httpServer);
+
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`[CAMELOT-OS vMAX] Full-Stack Sovereign Server listening on http://0.0.0.0:${PORT}`);
   });
 }

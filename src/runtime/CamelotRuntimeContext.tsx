@@ -9,6 +9,16 @@ import {
   useState
 } from 'react';
 import type { CloudBrainSnapshot, KnightStance } from '../types/cloudBrain';
+import type {
+  BifrostCrossingReceipt,
+  BifrostGateId,
+  BifrostTargetRealm,
+  CognitionCeiling,
+  CompiledSpark,
+  ControlPlaneSnapshot,
+  GlyphAst,
+  RetentionReport
+} from '../types/controlPlane';
 import { webMcpManager } from './WebMcpRegistry';
 
 export type TaskState =
@@ -113,6 +123,7 @@ interface CamelotRuntimeValue {
   tenantId: string;
   workspaceId: string;
   cloudBrain: CloudBrainSnapshot | null;
+  controlPlane: ControlPlaneSnapshot | null;
   processes: LiveProcessRow[];
   snapshot: RuntimeWorkspaceSnapshot | null;
   recentEvents: RuntimeWorkspaceEvent[];
@@ -124,6 +135,33 @@ interface CamelotRuntimeValue {
   rebalanceTwinBrains: (localPercent: number) => Promise<void>;
   executeCommand: (command: string, serviceId?: string) => Promise<CommandResult | null>;
   claimLoot: (artifactId: string) => Promise<void>;
+  toggleKnightRevocation: (knightId: string, revoked: boolean, reason?: string) => Promise<{ ok: boolean; error?: string }>;
+  compileSpark: (params: {
+    knightId: string;
+    questRef: string;
+    taskRef: string;
+    tokenBudget: number;
+    cognitionCeiling: CognitionCeiling;
+  }) => Promise<{ ok: boolean; spark?: CompiledSpark; error?: string }>;
+  revokeSpark: (objectId: string) => Promise<void>;
+  parseGlyph: (seed: string) => Promise<{ ok: boolean; ast?: GlyphAst; error?: string }>;
+  dispatchHandoff: (params: {
+    queue: string;
+    fromKnight: string;
+    toKnight: string;
+    verb: string;
+    payloadSummary: string;
+  }) => Promise<{ ok: boolean; quarantined?: boolean; error?: string }>;
+  ackHandoff: (queue: string, entryId?: string) => Promise<{ ok: boolean; ackedCount?: number; error?: string }>;
+  runRetention: (dryRun: boolean) => Promise<{ ok: boolean; report?: RetentionReport; error?: string }>;
+  superviseService: (serviceId: string, action: 'start' | 'restart' | 'reconcile') => Promise<void>;
+  setBifrostSeal: (sealed: boolean) => Promise<void>;
+  setBifrostGate: (gateId: BifrostGateId, verified: boolean) => Promise<void>;
+  verifyAllBifrostGates: () => Promise<void>;
+  crossBifrost: (
+    realm: BifrostTargetRealm,
+    intentSummary: string
+  ) => Promise<{ ok: boolean; receipt?: BifrostCrossingReceipt; error?: string }>;
 }
 
 const CamelotRuntimeContext = createContext<CamelotRuntimeValue | null>(null);
@@ -167,6 +205,11 @@ export function CamelotRuntimeProvider({ children }: PropsWithChildren) {
   const applySnapshot = useCallback((next: CloudBrainSnapshot) => {
     setCloudBrain(next);
     webMcpManager.syncKnights(next.knights);
+  }, []);
+
+  const applyControlPlane = useCallback((cp?: ControlPlaneSnapshot) => {
+    if (!cp) return;
+    setCloudBrain((prev) => (prev ? { ...prev, controlPlane: cp } : prev));
   }, []);
 
   const refresh = useCallback(async () => {
@@ -299,6 +342,281 @@ export function CamelotRuntimeProvider({ children }: PropsWithChildren) {
     [applySnapshot, showBanner]
   );
 
+  const toggleKnightRevocation = useCallback(
+    async (knightId: string, revoked: boolean, reason?: string) => {
+      try {
+        const res = await fetch('/api/control-plane/knights/revocation', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ knightId, revoked, reason })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return { ok: false, error: data.error || 'Failed to update Knight Registry' };
+        }
+        applyControlPlane(data.controlPlane);
+        showBanner(
+          `${data.admission?.canonicalName || knightId} ${revoked ? 'revoked (fail-closed)' : 'reinstated in Knight Registry'}`
+        );
+        return { ok: true };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
+    },
+    [applyControlPlane, showBanner]
+  );
+
+  const compileSpark = useCallback(
+    async (params: {
+      knightId: string;
+      questRef: string;
+      taskRef: string;
+      tokenBudget: number;
+      cognitionCeiling: CognitionCeiling;
+    }) => {
+      try {
+        const res = await fetch('/api/control-plane/sparks/compile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(params)
+        });
+        const data = await res.json();
+        applyControlPlane(data.controlPlane);
+        if (!res.ok) {
+          showBanner(data.error || 'Spark compile denied');
+          return { ok: false, error: data.error || 'Spark compile denied' };
+        }
+        showBanner(`Compiled signed Spark ${data.spark.object_id} (${data.spark.cognition_ceiling})`);
+        return { ok: true, spark: data.spark as CompiledSpark };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setLastError(msg);
+        return { ok: false, error: msg };
+      }
+    },
+    [applyControlPlane, showBanner]
+  );
+
+  const revokeSpark = useCallback(
+    async (objectId: string) => {
+      try {
+        const res = await fetch('/api/control-plane/sparks/revoke', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ objectId })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          applyControlPlane(data.controlPlane);
+          showBanner(`Spark ${objectId} revoked`);
+        }
+      } catch (err) {
+        setLastError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [applyControlPlane, showBanner]
+  );
+
+  const parseGlyph = useCallback(
+    async (seed: string) => {
+      try {
+        const res = await fetch('/api/control-plane/glyph/parse', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ seed })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          return { ok: false, error: data.error || 'Glyph parse error' };
+        }
+        applyControlPlane(data.controlPlane);
+        return { ok: true, ast: data.ast as GlyphAst };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+    [applyControlPlane]
+  );
+
+  const dispatchHandoff = useCallback(
+    async (params: {
+      queue: string;
+      fromKnight: string;
+      toKnight: string;
+      verb: string;
+      payloadSummary: string;
+    }) => {
+      try {
+        const res = await fetch('/api/handoff/dispatch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(params)
+        });
+        const data = await res.json();
+        applyControlPlane(data.controlPlane);
+        if (!res.ok) {
+          return { ok: false, error: data.error || 'Handoff dispatch failed' };
+        }
+        showBanner(
+          data.quarantined
+            ? `Anya Omega quarantined verb '${params.verb}' into anya-quarantine`
+            : `Symbollect v1 handoff enqueued on ${data.summary?.stream || params.queue}`
+        );
+        return { ok: true, quarantined: Boolean(data.quarantined) };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+    [applyControlPlane, showBanner]
+  );
+
+  const ackHandoff = useCallback(
+    async (queue: string, entryId?: string) => {
+      try {
+        const res = await fetch('/api/handoff/ack', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ queue, entryId })
+        });
+        const data = await res.json();
+        applyControlPlane(data.controlPlane);
+        if (!res.ok) {
+          showBanner(data.error || 'Ack blocked');
+          return { ok: false, error: data.error || 'Ack blocked' };
+        }
+        showBanner(`Idempotent _broker_ack() drained ${data.ackedCount} pending entr${data.ackedCount === 1 ? 'y' : 'ies'}`);
+        return { ok: true, ackedCount: Number(data.ackedCount || 0) };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+    [applyControlPlane, showBanner]
+  );
+
+  const runRetention = useCallback(
+    async (dryRun: boolean) => {
+      try {
+        const res = await fetch('/api/cloudbrain/retention', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dryRun })
+        });
+        const data = await res.json();
+        applyControlPlane(data.controlPlane);
+        if (!res.ok) {
+          return { ok: false, error: data.error || 'Retention failed' };
+        }
+        const rep = data.report as RetentionReport;
+        showBanner(
+          `${dryRun ? 'Dry-run' : 'Applied'} retention: ${rep.totalTrimmed} trimmed, ${rep.pelGuardedSkipped} PEL-guarded`
+        );
+        return { ok: true, report: rep };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+    [applyControlPlane, showBanner]
+  );
+
+  const superviseService = useCallback(
+    async (serviceId: string, action: 'start' | 'restart' | 'reconcile') => {
+      try {
+        const res = await fetch('/api/cloudbrain/supervise', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ serviceId, action })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          applyControlPlane(data.controlPlane);
+          showBanner(`CloudBrain supervision: ${action} completed for ${serviceId}`);
+        }
+      } catch (err) {
+        setLastError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [applyControlPlane, showBanner]
+  );
+
+  const setBifrostSeal = useCallback(
+    async (sealed: boolean) => {
+      try {
+        const res = await fetch('/api/bifrost/seal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sealed })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          applyControlPlane(data.controlPlane);
+          showBanner(sealed ? 'Bifrost globally sealed (fail-closed)' : 'Bifrost unsealed — 5-Gate verification active');
+        }
+      } catch (err) {
+        setLastError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [applyControlPlane, showBanner]
+  );
+
+  const setBifrostGate = useCallback(
+    async (gateId: BifrostGateId, verified: boolean) => {
+      try {
+        const res = await fetch('/api/bifrost/gates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gateId, verified })
+        });
+        const data = await res.json();
+        if (res.ok) applyControlPlane(data.controlPlane);
+      } catch (err) {
+        setLastError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [applyControlPlane]
+  );
+
+  const verifyAllBifrostGates = useCallback(async () => {
+    try {
+      const res = await fetch('/api/bifrost/gates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ verifyAll: true })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        applyControlPlane(data.controlPlane);
+        showBanner('All 5 Heimdall gates verified');
+      }
+    } catch (err) {
+      setLastError(err instanceof Error ? err.message : String(err));
+    }
+  }, [applyControlPlane, showBanner]);
+
+  const crossBifrost = useCallback(
+    async (realm: BifrostTargetRealm, intentSummary: string) => {
+      try {
+        const res = await fetch('/api/bifrost/cross', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ realm, intentSummary })
+        });
+        const data = await res.json();
+        applyControlPlane(data.controlPlane);
+        if (!res.ok) {
+          showBanner(data.error || 'Bifrost crossing denied');
+          return { ok: false, receipt: data.receipt as BifrostCrossingReceipt | undefined, error: data.error };
+        }
+        showBanner(`Bifrost crossing approved -> ${realm} (${data.receipt.id})`);
+        return { ok: true, receipt: data.receipt as BifrostCrossingReceipt };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+    [applyControlPlane, showBanner]
+  );
+
   // Register WebMCP bridge and connect SSE stream
   useEffect(() => {
     webMcpManager.init();
@@ -393,12 +711,15 @@ export function CamelotRuntimeProvider({ children }: PropsWithChildren) {
     [cloudBrain]
   );
 
+  const controlPlane = cloudBrain?.controlPlane ?? null;
+
   const value = useMemo<CamelotRuntimeValue>(
     () => ({
       connectionState,
       tenantId: 'sovereign-vps',
       workspaceId: cloudBrain?.host.hostname || 'vps3573819',
       cloudBrain,
+      controlPlane,
       processes,
       snapshot,
       recentEvents,
@@ -409,11 +730,24 @@ export function CamelotRuntimeProvider({ children }: PropsWithChildren) {
       setKnightStance,
       rebalanceTwinBrains,
       executeCommand,
-      claimLoot
+      claimLoot,
+      toggleKnightRevocation,
+      compileSpark,
+      revokeSpark,
+      parseGlyph,
+      dispatchHandoff,
+      ackHandoff,
+      runRetention,
+      superviseService,
+      setBifrostSeal,
+      setBifrostGate,
+      verifyAllBifrostGates,
+      crossBifrost
     }),
     [
       connectionState,
       cloudBrain,
+      controlPlane,
       processes,
       snapshot,
       recentEvents,
@@ -424,7 +758,19 @@ export function CamelotRuntimeProvider({ children }: PropsWithChildren) {
       setKnightStance,
       rebalanceTwinBrains,
       executeCommand,
-      claimLoot
+      claimLoot,
+      toggleKnightRevocation,
+      compileSpark,
+      revokeSpark,
+      parseGlyph,
+      dispatchHandoff,
+      ackHandoff,
+      runRetention,
+      superviseService,
+      setBifrostSeal,
+      setBifrostGate,
+      verifyAllBifrostGates,
+      crossBifrost
     ]
   );
 

@@ -1,3 +1,5 @@
+import type { ControlPlaneSnapshot } from './controlPlane';
+
 export type KnightStance = 'AUTONOMOUS' | 'DEFENSIVE' | 'OVERCLOCK';
 
 export type StratumLayerId =
@@ -108,4 +110,5 @@ export interface CloudBrainSnapshot {
   quests: AutonomousQuest[];
   loot: LootArtifact[];
   provenance: ProvenanceEntry[];
+  controlPlane?: ControlPlaneSnapshot;
 }

@@ -1,0 +1,212 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== GLOBAL HARDENED PRIMITIVES ====================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // ==================== ENTITY VALIDATION BLUEPRINTS ====================
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidResearchRun(data) {
+      return data.keys().hasAll(['ownerId', 'query', 'mode', 'status', 'reportMarkdown', 'citationCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'query', 'mode', 'status', 'reportMarkdown', 'citationCount', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.query is string && data.query.size() >= 2 && data.query.size() <= 1000
+        && data.mode is string && data.mode in ['search', 'deep_research']
+        && data.status is string && data.status in ['running', 'completed', 'failed']
+        && data.reportMarkdown is string && data.reportMarkdown.size() <= 32000
+        && data.citationCount is number && data.citationCount >= 0 && data.citationCount <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatThread(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'rolePersona', 'systemPrompt', 'modelId', 'turnCount', 'lastMessagePreview', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'rolePersona', 'systemPrompt', 'modelId', 'turnCount', 'lastMessagePreview', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.rolePersona is string && data.rolePersona.size() >= 1 && data.rolePersona.size() <= 80
+        && data.systemPrompt is string && data.systemPrompt.size() >= 1 && data.systemPrompt.size() <= 2000
+        && data.modelId is string && data.modelId in ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-4-neon', 'gemini-4-carbon']
+        && data.turnCount is number && data.turnCount >= 0 && data.turnCount <= 10000
+        && data.lastMessagePreview is string && data.lastMessagePreview.size() <= 280
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, threadId) {
+      return data.keys().hasAll(['ownerId', 'threadId', 'role', 'content', 'modelUsed', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'threadId', 'role', 'content', 'modelUsed', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.threadId is string && data.threadId == threadId && isValidId(data.threadId)
+        && data.role is string && data.role in ['user', 'model']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 16000
+        && data.modelUsed is string && data.modelUsed.size() >= 1 && data.modelUsed.size() <= 64
+        && data.createdAt is timestamp;
+    }
+
+    function isValidHermesMemory(data, userId) {
+      return data.keys().hasAll(['ownerId', 'memoryMd', 'userMd', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'memoryMd', 'userMd', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId && isValidId(data.ownerId)
+        && data.memoryMd is string && data.memoryMd.size() <= 1200
+        && data.userMd is string && data.userMd.size() <= 800
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCreativeAsset(data) {
+      return data.keys().hasAll(['ownerId', 'assetType', 'title', 'prompt', 'payloadText', 'aspectRatio', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'assetType', 'title', 'prompt', 'payloadText', 'aspectRatio', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.assetType is string && data.assetType in ['svg', 'video_prompt', 'genie_preset', 'hyperframe']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 1200
+        && data.payloadText is string && data.payloadText.size() <= 64000
+        && data.aspectRatio is string && data.aspectRatio in ['16:9', '9:16', '1:1']
+        && data.createdAt is timestamp;
+    }
+
+    // ==================== COLLECTION RULES ====================
+
+    // 1. Private User Profiles (PII Isolated)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 2. Apex Research Runs (Terminal State Lock when completed)
+    match /researchRuns/{runId} {
+      allow get: if isSignedIn() && isValidId(runId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(runId)
+        && isValidResearchRun(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(runId)
+        && isValidResearchRun(incoming())
+        && existing().ownerId == request.auth.uid
+        && existing().status != 'completed'
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reportMarkdown', 'citationCount', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(runId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 3. Multi-Turn Role-Based Chat Threads + Master-Gated Messages Subcollection
+    match /chatThreads/{threadId} {
+      allow get: if isSignedIn() && isValidId(threadId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(threadId)
+        && isValidChatThread(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(threadId)
+        && isValidChatThread(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['turnCount', 'lastMessagePreview', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'rolePersona', 'systemPrompt', 'modelId', 'updatedAt'])
+        );
+      allow delete: if isVerified() && isValidId(threadId) && existing().ownerId == request.auth.uid;
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(threadId) && isValidId(messageId)
+          && existing().ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/chatThreads/$(threadId)).data.ownerId == request.auth.uid;
+        allow list: if isSignedIn()
+          && resource.data.ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/chatThreads/$(threadId)).data.ownerId == request.auth.uid;
+        allow create: if isVerified() && isValidId(threadId) && isValidId(messageId)
+          && isValidChatMessage(incoming(), threadId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/chatThreads/$(threadId))
+          && get(/databases/$(database)/documents/chatThreads/$(threadId)).data.ownerId == request.auth.uid;
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(threadId) && isValidId(messageId)
+          && existing().ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/chatThreads/$(threadId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // 4. Hermes Cloud Memory (Strictly keyed by owner UID)
+    match /hermesMemories/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidHermesMemory(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidHermesMemory(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['memoryMd', 'userMd', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(userId) && isOwner(userId);
+    }
+
+    // 5. Roots Creative Assets (Sanitized SVG Layers, Video Specs, Genie Presets)
+    match /creativeAssets/{assetId} {
+      allow get: if isSignedIn() && isValidId(assetId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(assetId)
+        && isValidCreativeAsset(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(assetId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

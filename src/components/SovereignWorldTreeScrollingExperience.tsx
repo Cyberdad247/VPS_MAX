@@ -36,6 +36,8 @@ import {
   VolumeX
 } from 'lucide-react';
 import { audioEngine } from '../utils/audioEngine';
+import { useCamelotRuntime } from '../runtime/CamelotRuntimeContext';
+import { BifrostFiveGateConsole } from './controlplane/BifrostFiveGateConsole';
 
 interface SovereignScrollingProps {
   onNavigateTab?: (tab: string) => void;
@@ -195,6 +197,7 @@ export const SovereignWorldTreeScrollingExperience: React.FC<SovereignScrollingP
   onNavigateTab,
   onExecuteCommand
 }) => {
+  const runtime = useCamelotRuntime();
   // Navigation & Scroll Tracking
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollProgress, setScrollProgress] = useState<number>(0);
@@ -1230,19 +1233,24 @@ export const SovereignWorldTreeScrollingExperience: React.FC<SovereignScrollingP
                   })}
                 </div>
 
-                {/* Bifrost Engine Banner & Heimdall Gatekeeper */}
-                <div className="p-4 rounded-xl bg-gradient-to-r from-blue-950/40 via-purple-950/40 to-blue-950/40 border border-blue-500/40 text-center space-y-2">
-                  <div className="text-xs font-mono text-cyan-300 font-bold uppercase tracking-wider">
-                    BIFROST: 3D ➔ 2D TRANSLATION ENGINE
-                  </div>
-                  <p className="text-[10px] text-slate-400 font-mono">
-                    MULTIDIMENSIONAL DATA • ZERO CONTEXT LEAKAGE
-                  </p>
-                  <div className="py-2 px-4 rounded-lg bg-black/60 border border-cyan-400/30 inline-block">
-                    <span className="text-xs font-mono text-cyan-200 font-bold">
-                      HEIMDALL THE GATEKEEPER: "NOTHING UNSEEN SHALL PASS."
+                {/* Live Bifrost Bridge Portal — Hermes Route + Heimdall 5-Gate Validator */}
+                <div className="p-4 rounded-xl bg-[#050811] border border-cyan-500/40 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                    <div className="text-xs font-mono text-cyan-300 font-bold uppercase tracking-wider">
+                      BIFROST PORTAL · THRONE ROOM CROSSING
+                    </div>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      HEIMDALL: &ldquo;NOTHING UNSEEN SHALL PASS.&rdquo;
                     </span>
                   </div>
+                  <BifrostFiveGateConsole
+                    compact
+                    bifrost={runtime.controlPlane?.bifrost ?? null}
+                    onSetSeal={runtime.setBifrostSeal}
+                    onToggleGate={runtime.setBifrostGate}
+                    onVerifyAllGates={runtime.verifyAllBifrostGates}
+                    onCross={runtime.crossBifrost}
+                  />
                 </div>
               </div>
 

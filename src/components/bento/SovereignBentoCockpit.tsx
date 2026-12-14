@@ -10,6 +10,7 @@ import {
   Server,
   ShieldCheck,
   Terminal,
+  Waypoints,
   Zap
 } from 'lucide-react';
 import { CAMELOT_SERVICES, INITIAL_VITALS } from '../../data/bootstrapData';
@@ -30,6 +31,7 @@ import { HoldToConfirmAction, HoldToConfirmGate } from '../security/HoldToConfir
 import { ArchetypeId, WorldTreeCloudBrain2D3D } from '../worldtree/WorldTreeCloudBrain2D3D';
 import { PersonaBattleStations } from './PersonaBattleStations';
 import { QuestLootPanel } from './QuestLootPanel';
+import { CloudBrainControlPlanePanel } from './CloudBrainControlPlanePanel';
 
 const OuroborosModal = lazy(() => import('../OuroborosModal').then((m) => ({ default: m.OuroborosModal })));
 const SystemDiagnosticsModal = lazy(() =>
@@ -58,7 +60,7 @@ export const SovereignBentoCockpit: React.FC<SovereignBentoCockpitProps> = ({
 
   // Mobile vertical slicing tab
   const [mobileSliceTab, setMobileSliceTab] = useState<
-    'knights' | 'services' | 'quests' | 'telemetry' | 'commands'
+    'knights' | 'mesh' | 'services' | 'quests' | 'telemetry' | 'commands'
   >('knights');
 
   const [selectedKnightForDispatch, setSelectedKnightForDispatch] = useState<string>('sir_codex');
@@ -317,9 +319,10 @@ export const SovereignBentoCockpit: React.FC<SovereignBentoCockpitProps> = ({
         </div>
 
         {/* Mobile Slice Navigation (44px+ Touch Targets) */}
-        <div className="grid grid-cols-5 border border-[#2a2a35] bg-[#08080c] p-0.5 gap-0.5">
+        <div className="grid grid-cols-6 border border-[#2a2a35] bg-[#08080c] p-0.5 gap-0.5">
           {[
             { id: 'knights', label: 'KNIGHTS', icon: Bot },
+            { id: 'mesh', label: 'VPS v3', icon: Waypoints },
             { id: 'services', label: 'NODES', icon: Server },
             { id: 'quests', label: 'QUESTS', icon: Flame },
             { id: 'telemetry', label: 'VITALS', icon: Activity },
@@ -351,6 +354,8 @@ export const SovereignBentoCockpit: React.FC<SovereignBentoCockpitProps> = ({
             onDispatchTask={runtime.dispatchTask}
           />
         )}
+
+        {mobileSliceTab === 'mesh' && <CloudBrainControlPlanePanel />}
 
         {mobileSliceTab === 'services' && (
           <ProcessMatrix
@@ -558,6 +563,9 @@ export const SovereignBentoCockpit: React.FC<SovereignBentoCockpitProps> = ({
             />
           </aside>
         </div>
+
+        {/* CAMELOT-VPS V3 CONTROL PLANE (MESH XPENDING, STACK SUPERVISION, 5-GATE BIFROST, GLYPHS) */}
+        <CloudBrainControlPlanePanel />
 
         {/* BOTTOM DECK RIBBON */}
         <footer className="grid grid-cols-12 gap-3 min-h-[168px]">

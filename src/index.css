@@ -523,6 +523,87 @@
   will-change: transform, opacity;
 }
 
+/* RAM-Tempo Synchronized SVG World Tree Aura */
+@keyframes svg-aura-core {
+  0%, 100% {
+    transform: scale(0.92);
+    opacity: 0.42;
+  }
+  45% {
+    transform: scale(var(--tree-breathe-scale, 1.06));
+    opacity: 0.92;
+  }
+}
+
+@keyframes svg-aura-wave {
+  0% {
+    transform: scale(0.52);
+    opacity: 0.72;
+  }
+  70% {
+    opacity: 0.24;
+  }
+  100% {
+    transform: scale(1.28);
+    opacity: 0;
+  }
+}
+
+@keyframes svg-aura-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes svg-aura-conduit {
+  0%, 100% {
+    opacity: 0.22;
+    transform: scaleY(0.96);
+  }
+  45% {
+    opacity: 0.85;
+    transform: scaleY(1.04);
+  }
+}
+
+.svg-aura-core-pulse {
+  transform-origin: 300px 285px;
+  animation: svg-aura-core var(--tree-breathe-duration, 4.8s) ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.svg-aura-ring-wave {
+  transform-origin: 300px 285px;
+  animation: svg-aura-wave var(--tree-breathe-duration, 4.8s) cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.svg-aura-orbit-cw {
+  transform-origin: 300px 285px;
+  animation: svg-aura-orbit calc(var(--tree-breathe-duration, 4.8s) * 14) linear infinite;
+  will-change: transform;
+}
+
+.svg-aura-orbit-ccw {
+  transform-origin: 300px 285px;
+  animation: svg-aura-orbit calc(var(--tree-breathe-duration, 4.8s) * 18) linear reverse infinite;
+  will-change: transform;
+}
+
+.svg-aura-conduit-pulse {
+  transform-origin: 300px 285px;
+  animation: svg-aura-conduit var(--tree-breathe-duration, 4.8s) ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.svg-aura-paused,
+.svg-aura-paused * {
+  animation-play-state: paused !important;
+}
+
 /* =========================================================================
    TWO-ROW INFINITE LOGO & TECH MARQUEE (From Gemini 3.8 Flash Interactive 3D Showcase)
    ========================================================================= */
@@ -750,10 +831,91 @@
   .wt-packet-right-delay,
   .wt-packet-left,
   .wt-drakkar-glide,
-  .wt-trunk-beam {
+  .wt-trunk-beam,
+  .world-tree-breathe-active,
+  .world-tree-aura-active,
+  .svg-aura-core-pulse,
+  .svg-aura-ring-wave,
+  .svg-aura-orbit-cw,
+  .svg-aura-orbit-ccw,
+  .svg-aura-conduit-pulse,
+  .hub-orbit {
     animation: none !important;
   }
+
+  .hub-cursor-glow {
+    display: none !important;
+  }
 }
+
+/* =========================================================================
+   CAMELOT-VPS SOVEREIGN HUB UTILITIES (CHAMFER CONSOLE, ORBITS, CURSOR GLOW)
+   ========================================================================= */
+
+.hub-cursor-glow {
+  position: fixed;
+  z-index: 60;
+  left: -190px;
+  top: -190px;
+  width: 380px;
+  height: 380px;
+  pointer-events: none;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(76, 216, 255, 0.08), transparent 67%);
+  transition: transform 0.08s linear;
+}
+
+.hub-chamfer-console {
+  clip-path: polygon(
+    14px 0,
+    100% 0,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    0 100%,
+    0 14px
+  );
+}
+
+.hub-orbit {
+  position: absolute;
+  border: 1px solid rgba(69, 211, 238, 0.25);
+  border-radius: 9999px;
+  animation: rotate-slow 24s linear infinite;
+  pointer-events: none;
+}
+
+.hub-orbit::before,
+.hub-orbit::after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #e8bd6d;
+  box-shadow: 0 0 12px #e8bd6d;
+}
+
+.hub-orbit::before {
+  top: 15%;
+  left: 15%;
+}
+
+.hub-orbit::after {
+  bottom: 15%;
+  right: 15%;
+}
+
+.hub-orbit-one {
+  inset: 10%;
+}
+
+.hub-orbit-two {
+  inset: 25%;
+  animation-direction: reverse;
+  animation-duration: 15s;
+  border-color: rgba(207, 132, 255, 0.28);
+}
+
 
 
 
