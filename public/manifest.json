@@ -1,0 +1,19 @@
+{
+  "short_name": "Camelot-OS",
+  "name": "Camelot-OS World Tree | Sovereign Control Center",
+  "description": "Sovereign Bare-Metal Control Center for InterServer KVM VPS with 3D World Tree, HTMX HUD, and νKG_CRYSTAL Enterprise Suite.",
+  "icons": [
+    {
+      "src": "/1787629062694-01a036fd-ed60-74c1-b1c7-5e5177f9ba69.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#020203",
+  "theme_color": "#040813",
+  "display": "standalone",
+  "orientation": "any",
+  "categories": ["utilities", "productivity", "developer"]
+}

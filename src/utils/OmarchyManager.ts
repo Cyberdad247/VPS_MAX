@@ -30,6 +30,7 @@ export class OmarchyManager {
   
   // Strict 8GB limit
   private readonly HOST_MEMORY_LIMIT = 8192; 
+  private reclaimedOffsetMB: number = 0;
   
   private constructor() {
     this.startSimulation();
@@ -40,6 +41,15 @@ export class OmarchyManager {
       OmarchyManager.instance = new OmarchyManager();
     }
     return OmarchyManager.instance;
+  }
+
+  public optimizeMemory(reclaimedMB: number = 512): number {
+    this.reclaimedOffsetMB = Math.min(3000, this.reclaimedOffsetMB + reclaimedMB);
+    // Emit immediate update
+    const vitals = this.generateMockVitals();
+    const slices = this.generateMockSlices();
+    this.listeners.forEach(cb => cb(vitals, slices));
+    return reclaimedMB;
   }
 
   public subscribe(callback: (vitals: OmarchySystemVitals, slices: SliceMetric[]) => void) {
@@ -67,7 +77,8 @@ export class OmarchyManager {
   }
 
   private generateMockVitals(): OmarchySystemVitals {
-    const memoryUsed = 1200 + Math.random() * 800; // Fluctuates between 1.2GB and 2GB
+    const rawMemoryUsed = 1200 + Math.random() * 800; // Fluctuates between 1.2GB and 2GB
+    const memoryUsed = Math.max(900, rawMemoryUsed - (this.reclaimedOffsetMB * 0.3));
     const usagePercent = memoryUsed / this.HOST_MEMORY_LIMIT;
     let status: 'NOMINAL' | 'WARNING' | 'CRITICAL' = 'NOMINAL';
     

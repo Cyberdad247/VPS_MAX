@@ -561,4 +561,199 @@
   animation-play-state: paused;
 }
 
+/* ==========================================================================
+   CAMELOT-OS vMAX :: 2D-TO-3D CSS ANIMATED CLOUD BRAIN WORLD TREE
+   Continuous Morph Factor --morph (0.00 = Flat 2D CAD, 0.50 = 2.5D Iso, 1.00 = 3D Spatial)
+   ========================================================================== */
+
+.wt-viewport {
+  --morph: 0.78;
+  --orbit-x: 0deg;
+  --orbit-y: -8deg;
+  --zoom: 1;
+  --explode: 1;
+  perspective: calc(2800px - var(--morph) * 1450px);
+  perspective-origin: 50% 44%;
+  transform-style: preserve-3d;
+}
+
+.wt-stage {
+  transform-style: preserve-3d;
+  transform:
+    rotateX(calc(var(--morph) * (20deg + var(--orbit-x))))
+    rotateY(calc(var(--morph) * var(--orbit-y)))
+    scale(var(--zoom));
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.wt-stage-dragging {
+  transition: none;
+}
+
+.wt-stratum {
+  transform-style: preserve-3d;
+  transform: translateZ(calc(var(--morph) * var(--z-depth, 0px) * var(--explode, 1)));
+  transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.wt-floor-grid {
+  transform-style: preserve-3d;
+  transform:
+    rotateX(calc(var(--morph) * 62deg))
+    translateZ(calc(var(--morph) * -58px))
+    scale(calc(1 + var(--morph) * 0.08));
+  background-image:
+    linear-gradient(rgba(52, 211, 153, 0.14) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(52, 211, 153, 0.14) 1px, transparent 1px);
+  background-size: 28px 28px;
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.wt-torus-ring-outer {
+  transform: rotateX(calc(var(--morph) * 68deg)) rotateY(calc(var(--morph) * 12deg));
+  transform-style: preserve-3d;
+  animation: wt-spin-cw 18s linear infinite;
+}
+
+.wt-torus-ring-inner {
+  transform: rotateX(calc(var(--morph) * 74deg)) rotateY(calc(var(--morph) * -18deg));
+  transform-style: preserve-3d;
+  animation: wt-spin-ccw 12s linear infinite;
+}
+
+.wt-torus-crown {
+  transform: rotateX(calc(var(--morph) * 58deg));
+  transform-style: preserve-3d;
+  animation: wt-spin-cw 22s linear infinite;
+}
+
+@keyframes wt-spin-cw {
+  from {
+    transform: rotateX(calc(var(--morph, 0.78) * 68deg)) rotateZ(0deg);
+  }
+  to {
+    transform: rotateX(calc(var(--morph, 0.78) * 68deg)) rotateZ(360deg);
+  }
+}
+
+@keyframes wt-spin-ccw {
+  from {
+    transform: rotateX(calc(var(--morph, 0.78) * 74deg)) rotateY(calc(var(--morph, 0.78) * -14deg)) rotateZ(360deg);
+  }
+  to {
+    transform: rotateX(calc(var(--morph, 0.78) * 74deg)) rotateY(calc(var(--morph, 0.78) * -14deg)) rotateZ(0deg);
+  }
+}
+
+@keyframes wt-levitate {
+  0%, 100% {
+    transform: translateZ(calc(var(--morph, 0.78) * var(--z-depth, 80px) * var(--explode, 1))) translateY(0px);
+  }
+  50% {
+    transform: translateZ(calc(var(--morph, 0.78) * (var(--z-depth, 80px) + 18px) * var(--explode, 1))) translateY(-4px);
+  }
+}
+
+.wt-levitate {
+  animation: wt-levitate 4.8s ease-in-out infinite;
+}
+
+@keyframes wt-bifrost-right {
+  0% {
+    left: 6%;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    left: 92%;
+    opacity: 0;
+  }
+}
+
+@keyframes wt-bifrost-left {
+  0% {
+    left: 92%;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    left: 6%;
+    opacity: 0;
+  }
+}
+
+.wt-packet-right {
+  animation: wt-bifrost-right 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.wt-packet-right-delay {
+  animation: wt-bifrost-right 2.4s cubic-bezier(0.4, 0, 0.2, 1) 1.2s infinite;
+}
+
+.wt-packet-left {
+  animation: wt-bifrost-left 2.8s cubic-bezier(0.4, 0, 0.2, 1) 0.5s infinite;
+}
+
+@keyframes wt-drakkar-sail {
+  0%, 100% {
+    transform: translateX(-14px) translateY(0px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateX(14px) translateY(-3px) rotate(1.5deg);
+  }
+}
+
+.wt-drakkar-glide {
+  animation: wt-drakkar-sail 6.5s ease-in-out infinite;
+}
+
+@keyframes wt-trunk-energy {
+  0% {
+    background-position: 0% 100%;
+  }
+  100% {
+    background-position: 0% 0%;
+  }
+}
+
+.wt-trunk-beam {
+  background: linear-gradient(
+    to top,
+    rgba(52, 211, 153, 0.85),
+    rgba(212, 175, 55, 0.95),
+    rgba(0, 229, 255, 0.95),
+    rgba(192, 132, 252, 0.85),
+    rgba(52, 211, 153, 0.85)
+  );
+  background-size: 100% 240%;
+  animation: wt-trunk-energy 3.5s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wt-torus-ring-outer,
+  .wt-torus-ring-inner,
+  .wt-torus-crown,
+  .wt-levitate,
+  .wt-packet-right,
+  .wt-packet-right-delay,
+  .wt-packet-left,
+  .wt-drakkar-glide,
+  .wt-trunk-beam {
+    animation: none !important;
+  }
+}
+
+
 

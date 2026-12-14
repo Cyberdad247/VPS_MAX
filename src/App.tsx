@@ -32,8 +32,11 @@ const OperatorConsoleHtmx = lazy(() => import('./components/OperatorConsoleHtmx'
 const VpsHubInitiationConsole = lazy(() => import('./components/VpsHubInitiationConsole').then(m => ({ default: m.VpsHubInitiationConsole })));
 const DocumentationForge = lazy(() => import('./components/DocumentationForge').then(m => ({ default: m.DocumentationForge })));
 const HermesDashboard = lazy(() => import('./components/HermesDashboard').then(m => ({ default: m.HermesDashboard })));
+const SystemDiagnosticsModal = lazy(() => import('./components/SystemDiagnosticsModal').then(m => ({ default: m.SystemDiagnosticsModal })));
+const SovereignBentoCockpit = lazy(() => import('./components/bento/SovereignBentoCockpit').then(m => ({ default: m.SovereignBentoCockpit })));
+import { webMcpManager } from './runtime/WebMcpRegistry';
 
-import { Layers, Maximize2, Plus, Minus, TreeDeciduous, Terminal, Server, Flame, Lock, Cpu, FileCode, ShieldCheck, HardDrive, BookOpen, Bot } from 'lucide-react';
+import { Layers, Maximize2, Plus, Minus, TreeDeciduous, Terminal, Server, Flame, Lock, Cpu, FileCode, ShieldCheck, HardDrive, BookOpen, Bot, Activity, Sparkles } from 'lucide-react';
 
 const INITIAL_LOGS: TerminalLog[] = [
   { id: '1', timestamp: '12:00:01', level: 'sovereign', message: 'WORLD_TREE_BOOTSTRAP... OK' },
@@ -77,12 +80,13 @@ const INITIAL_MISSIONS: AgentMission[] = [
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<string>('deck');
+  const [activeTab, setActiveTab] = useState<string>('cockpit');
   const [vitals, setVitals] = useState<SystemVitals>(INITIAL_VITALS);
   const [omarchyVitals, setOmarchyVitals] = useState<any>(null);
   const [omarchySlices, setOmarchySlices] = useState<any[]>([]);
 
   React.useEffect(() => {
+    webMcpManager.init();
     const manager = OmarchyManager.getInstance();
     const unsubscribe = manager.subscribe((newVitals, newSlices) => {
       setOmarchyVitals(newVitals);
@@ -107,8 +111,10 @@ export default function App() {
 
   // Global Tab Minimization Dock State
   const [minimizedTabs, setMinimizedTabs] = useState<Record<string, boolean>>({});
+  const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState<boolean>(false);
 
   const tabLabels: Record<string, { label: string; icon: any }> = {
+    cockpit: { label: '3-Pane Bento Cockpit (3D Tree)', icon: Sparkles },
     deck: { label: 'World Tree UI (2D ➔ 3D Continuity)', icon: TreeDeciduous },
     hermes: { label: 'Hermes Agent Dashboard', icon: Bot },
     vps_init: { label: 'VPS Hub Initiation (vps3573819)', icon: Server },
@@ -190,11 +196,25 @@ export default function App() {
 
     if (lower.includes('drop_caches') || lower.includes('optimize')) {
       addLog(`[KERNEL]: Dropping clean pagecaches and reclaiming SLUB slab bins...`, 'info');
-      setVitals((prev) => ({ ...prev, usedRamMB: Math.max(4800, prev.usedRamMB - 380) }));
-      setTimeout(() => {
-        addLog(`[KERNEL]: Reclaimed 380MB RAM. Current utilization: 4.89 GB / 8.00 GB.`, 'success');
-        showToast('Memory optimized: 380MB reclaimed');
-      }, 400);
+      void fetch('/api/vps/command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command: 'optimize-memory' })
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((res) => {
+          const freed = Number(res?.reclaimedMB || 420);
+          const nextRamMB = Number(res?.snapshot?.host?.ramUsedMB || Math.max(2400, vitals.usedRamMB - freed));
+          setVitals((prev) => ({ ...prev, usedRamMB: nextRamMB }));
+          addLog(
+            `[KERNEL]: Reclaimed ${freed} MB RAM. Current utilization: ${(nextRamMB / 1024).toFixed(2)} GB / 8.00 GB.`,
+            'success'
+          );
+          showToast(`Memory optimized: ${freed} MB reclaimed`);
+        })
+        .catch(() => {
+          setVitals((prev) => ({ ...prev, usedRamMB: Math.max(2400, prev.usedRamMB - 380) }));
+        });
       return;
     }
 
@@ -318,10 +338,11 @@ export default function App() {
         onCopyScript={handleCopyScript}
         isTabMinimized={isCurrentTabMinimized}
         onToggleTabMinimize={() => toggleTabMinimize(activeTab)}
+        onOpenDiagnostics={() => setIsDiagnosticsOpen(true)}
       />
 
       {/* Main Content Arena */}
-      <main className={`flex-1 w-full ${(activeTab === 'vps_init' || activeTab === 'docs' || activeTab === 'deck' || activeTab === 'operator' || activeTab === 'hermes') ? 'p-0' : 'p-2 sm:p-4'}`}>
+      <main className={`flex-1 w-full pb-20 md:pb-0 ${(activeTab === 'cockpit' || activeTab === 'vps_init' || activeTab === 'docs' || activeTab === 'deck' || activeTab === 'operator' || activeTab === 'hermes') ? 'p-0' : 'p-2 sm:p-4'}`}>
         <Suspense fallback={<div className="flex-1 flex flex-col items-center justify-center min-h-[500px]"><div className="w-12 h-12 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin"></div><div className="mt-4 text-cyan-500 font-mono text-sm tracking-widest font-bold animate-pulse">INITIATING DMA TRANSFER...</div></div>}>
         {isCurrentTabMinimized ? (
           <div className="max-w-4xl mx-auto my-12 p-8 bg-[#0a1020]/90 border-2 border-cyan-500/40 rounded-2xl text-center space-y-4 shadow-2xl animate-fadeIn">
@@ -343,6 +364,13 @@ export default function App() {
           </div>
         ) : (
           <>
+            {activeTab === 'cockpit' && (
+              <SovereignBentoCockpit
+                onExecuteCommand={handleRunCustomCommand}
+                onNavigateTab={setActiveTab}
+              />
+            )}
+
             {activeTab === 'hermes' && (
               <HermesDashboard
                 onExecuteCommand={handleRunCustomCommand}
@@ -369,6 +397,7 @@ export default function App() {
                 vitals={vitals}
                 onNavigateTab={setActiveTab}
                 onExecuteCommand={handleRunCustomCommand}
+                onOpenDiagnostics={() => setIsDiagnosticsOpen(true)}
               />
             )}
 
@@ -493,8 +522,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Bottom Global Status Bar */}
-      <footer className="border-t border-cyan-950/80 bg-[#03060e] px-4 py-2 text-[11px] font-mono text-slate-500 flex flex-wrap items-center justify-between gap-3">
+      {/* Bottom Global Status Bar (Desktop) */}
+      <footer className="hidden md:flex border-t border-cyan-950/80 bg-[#03060e] px-4 py-2 text-[11px] font-mono text-slate-500 flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="text-cyan-400 font-bold">CAMELOT-OS vMAX OMEGA TITAN</span>
           <span>•</span>
@@ -503,6 +532,15 @@ export default function App() {
           <span className="text-emerald-400">cgroups v2 ACTIVE</span>
         </div>
         <div className="flex items-center gap-4 text-slate-400">
+          <button
+            onClick={() => setIsDiagnosticsOpen(true)}
+            className="text-cyan-400 hover:text-cyan-300 transition-colors flex items-center gap-1.5 cursor-pointer font-bold bg-cyan-950/60 border border-cyan-500/40 px-2 py-0.5 rounded shadow-[0_0_10px_rgba(34,211,238,0.2)]"
+            title="Open System Diagnostics & Performance Bottleneck Inspector"
+          >
+            <Activity className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
+            <span>SYSTEM DIAGNOSTICS & BOTTLENECKS</span>
+          </button>
+          <span>•</span>
           <span>WASI: STRICT SANDBOX</span>
           <span>•</span>
           <span>Z3 THEOREMS: 44/44 SAT</span>
@@ -510,6 +548,62 @@ export default function App() {
           <span className="text-amber-400 font-bold">8GB SCARCITY PROTOCOL</span>
         </div>
       </footer>
+
+      {/* Ergonomic Mobile Bottom Navigation Dock (< md viewport) */}
+      <nav 
+        aria-label="Mobile Navigation Dock"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#040813]/95 backdrop-blur-xl border-t border-cyan-900/60 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-1 px-2 flex items-center justify-around shadow-[0_-10px_25px_rgba(0,0,0,0.8)]"
+      >
+        {[
+          { id: 'cockpit', label: 'Cockpit', icon: Sparkles },
+          { id: 'deck', label: 'World Tree', icon: TreeDeciduous },
+          { id: 'hermes', label: 'Hermes', icon: Bot },
+          { id: 'operator', label: 'Operator', icon: ShieldCheck },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex-1 min-h-[48px] flex flex-col items-center justify-center gap-1 py-1 transition-all active:scale-95 ${
+                isActive
+                  ? 'text-cyan-300 font-bold'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <div className={`p-1 rounded-lg transition-all ${isActive ? 'bg-cyan-500/20 text-cyan-300 shadow-[0_0_10px_rgba(0,229,255,0.4)]' : ''}`}>
+                <Icon className="w-4 h-4" />
+              </div>
+              <span className="text-[10px] font-mono leading-none">{tab.label}</span>
+            </button>
+          );
+        })}
+
+        {/* Diagnostics Button */}
+        <button
+          onClick={() => setIsDiagnosticsOpen(true)}
+          className="flex-1 min-h-[48px] flex flex-col items-center justify-center gap-1 py-1 text-cyan-400 hover:text-cyan-200 transition-all active:scale-95"
+          title="Open System Diagnostics"
+        >
+          <div className="p-1 rounded-lg bg-cyan-950/80 border border-cyan-500/40 relative">
+            <Activity className="w-4 h-4 animate-pulse text-cyan-300" />
+            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          </div>
+          <span className="text-[10px] font-mono leading-none">Diagnostics</span>
+        </button>
+      </nav>
+
+      {/* Real-time System Diagnostics & Bottleneck Inspector Modal */}
+      {isDiagnosticsOpen && (
+        <Suspense fallback={null}>
+          <SystemDiagnosticsModal
+            isOpen={isDiagnosticsOpen}
+            onClose={() => setIsDiagnosticsOpen(false)}
+            onOptimizeMemory={() => handleRunCustomCommand('optimize-memory')}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

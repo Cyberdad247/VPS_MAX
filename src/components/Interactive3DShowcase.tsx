@@ -35,6 +35,7 @@ import { FixedThreeUiOverlay } from './FixedThreeUiOverlay';
 
 interface Interactive3DShowcaseProps {
   vitals?: any;
+  breatheModeActive?: boolean;
   onNavigateTab?: (tab: string) => void;
   onExecuteCommand?: (cmd: string) => void;
   onSwitchContinuityView?: (view: 'scroller' | 'hud' | 'unified' | 'split') => void;
@@ -75,6 +76,7 @@ const CAROUSEL_ROW_2: TechItem[] = [
 
 export const Interactive3DShowcase: React.FC<Interactive3DShowcaseProps> = ({
   vitals,
+  breatheModeActive = true,
   onNavigateTab,
   onExecuteCommand,
   onSwitchContinuityView
@@ -124,7 +126,10 @@ export const Interactive3DShowcase: React.FC<Interactive3DShowcaseProps> = ({
   // Performance & LOD Telemetry
   const simulatedNodes = 348;
   const isLODActive = simulatedNodes > 300;
-  const ramUtilization = vitals?.usedRamMB ? (vitals.usedRamMB / 8192) * 100 : 59.7;
+  const usedRamMB = vitals?.usedRamMB ?? 4890;
+  const scarcityCapMB = vitals?.scarcityCapMB || 8192;
+  const ramUtilization = Math.min(100, Math.max(0, (usedRamMB / scarcityCapMB) * 100));
+  const usedRamGB = (usedRamMB / 1024).toFixed(2);
 
   // Initialize Interactive 3D Model Stage with WebGL / 2.5D Fallback
   useEffect(() => {
@@ -820,9 +825,16 @@ export const Interactive3DShowcase: React.FC<Interactive3DShowcaseProps> = ({
           HERO SECTION: CINEMATIC 3D AXIS MUNDI WITH ORTHOGRAPHIC Z-INDEX SANDWICH
           ========================================================================= */}
       <section className="relative w-full min-h-[640px] lg:min-h-[720px] flex items-center justify-center overflow-hidden px-4 py-12">
-        {/* Layer 0: Background Deep Atmosphere & Radial Gradient */}
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(46,8,84,0.35)_0%,rgba(5,5,5,0.95)_70%)] pointer-events-none" />
+        {/* Layer 0: Background Deep Atmosphere & Radial Gradient (Breathing synced to 8GB RAM) */}
+        <div
+          className={`absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(46,8,84,0.35)_0%,rgba(5,5,5,0.95)_70%)] pointer-events-none ${
+            breatheModeActive ? 'world-tree-aura-active' : ''
+          }`}
+        />
         <div className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_0%,rgba(5,5,5,0.9)_95%)] pointer-events-none" />
+        {breatheModeActive && (
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full border border-[#D4AF37]/25 pointer-events-none tree-ripple-effect" />
+        )}
 
         {/* Layer 0: Massive Typographic Parallax Watermark (Underneath 3D Canvas) */}
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none select-none z-0 opacity-15">
@@ -834,12 +846,18 @@ export const Interactive3DShowcase: React.FC<Interactive3DShowcaseProps> = ({
           </p>
         </div>
 
-        {/* Layer 1: Interactive 3D Model Stage Canvas (Transparent WebGL Viewport) */}
-        <div 
-          ref={mountRef} 
-          className="absolute inset-0 z-10 w-full h-full cursor-grab active:cursor-grabbing"
-          title="Click and drag to rotate the 3D Axis Mundi Model"
-        />
+        {/* Layer 1: Interactive 3D Model Stage Canvas (Transparent WebGL Viewport with RAM-synced breathing) */}
+        <div
+          className={`absolute inset-0 z-10 w-full h-full ${
+            breatheModeActive ? 'world-tree-breathe-active' : ''
+          }`}
+        >
+          <div 
+            ref={mountRef} 
+            className="w-full h-full cursor-grab active:cursor-grabbing"
+            title="Click and drag to rotate the 3D Axis Mundi Model"
+          />
+        </div>
 
         {/* Layer 2: Foreground HUD Controls & Typography (Z-Index Layering Sandwich) */}
         <div className="relative z-20 max-w-6xl w-full pointer-events-none flex flex-col justify-between min-h-[540px]">
@@ -1203,11 +1221,11 @@ export const Interactive3DShowcase: React.FC<Interactive3DShowcaseProps> = ({
             <div className="space-y-1">
               <div className="flex justify-between text-[10px] font-mono">
                 <span className="text-slate-400">RAM Pressure</span>
-                <span className="text-white font-bold">{ramUtilization.toFixed(1)}% (4.89 GB)</span>
+                <span className="text-white font-bold">{ramUtilization.toFixed(1)}% ({usedRamGB} GB)</span>
               </div>
               <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
                 <div 
-                  className="h-full bg-gradient-to-r from-emerald-500 via-amber-500 to-red-500"
+                  className="h-full bg-gradient-to-r from-emerald-500 via-amber-500 to-red-500 transition-all duration-300"
                   style={{ width: `${ramUtilization}%` }}
                 />
               </div>

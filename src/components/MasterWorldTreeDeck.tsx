@@ -54,16 +54,19 @@ const MemcastleModal = lazy(() => import('./MemcastleModal').then(m => ({ defaul
 const TwinBrainsModal = lazy(() => import('./TwinBrainsModal').then(m => ({ default: m.TwinBrainsModal })));
 const VikingRefractionsModal = lazy(() => import('./VikingRefractionsModal').then(m => ({ default: m.VikingRefractionsModal })));
 const OuroborosModal = lazy(() => import('./OuroborosModal').then(m => ({ default: m.OuroborosModal })));
+const SystemDiagnosticsModal = lazy(() => import('./SystemDiagnosticsModal').then(m => ({ default: m.SystemDiagnosticsModal })));
 import { WorldTreeHUD } from './worldtree/WorldTreeHUD';
 import { SovereignWorldTreeScrollingExperience } from './SovereignWorldTreeScrollingExperience';
 import { Interactive3DShowcase } from './Interactive3DShowcase';
 import { FixedThreeUiOverlay } from './FixedThreeUiOverlay';
+import { useCamelotRuntime } from '../runtime/CamelotRuntimeContext';
 
 interface MasterWorldTreeDeckProps {
   vitals?: any;
   onOpenTerminalModal?: () => void;
   onNavigateTab?: (tab: string) => void;
   onExecuteCommand?: (cmd: string) => void;
+  onOpenDiagnostics?: () => void;
 }
 
 // 4 Distinct World Tree Strata mapped along the scroll journey
@@ -155,7 +158,8 @@ export const MasterWorldTreeDeck: React.FC<MasterWorldTreeDeckProps> = ({
   vitals,
   onOpenTerminalModal,
   onNavigateTab,
-  onExecuteCommand
+  onExecuteCommand,
+  onOpenDiagnostics
 }) => {
   // Continuity Architecture State
   // Continuity Layout: 'showcase' (Gemini 3.8 Flash Interactive 3D Showcase) | 'scroller' (Scrolling Interactive UI of 7 Pictures) | 'hud' (Continuous 2D ➔ 3D HUD) | 'unified' (Morphing Canvas) | 'split' (Dual-Sync) | 'overlay' (Fixed Canvas + Pass-Through UI Overlay)
@@ -188,7 +192,7 @@ export const MasterWorldTreeDeck: React.FC<MasterWorldTreeDeckProps> = ({
   const [energyPulseTrigger, setEnergyPulseTrigger] = useState(0);
 
   // Active Modals
-  const [activeModal, setActiveModal] = useState<'memcastle' | 'twin_brains' | 'viking' | 'ouroboros' | null>(null);
+  const [activeModal, setActiveModal] = useState<'memcastle' | 'twin_brains' | 'viking' | 'ouroboros' | 'diagnostics' | null>(null);
 
   // Parallax Mouse tilt state
   const [mouseTilt, setMouseTilt] = useState({ x: 0, y: 0 });
@@ -208,41 +212,53 @@ export const MasterWorldTreeDeck: React.FC<MasterWorldTreeDeckProps> = ({
 
   // =========================================================================
   // WORLD TREE RESPIRATION & MEMORY SYNCHRONIZATION ENGINE
-  // Pulse/Breathe cycle synchronizes with system memory usage, slowing down
-  // as the system approaches its 8GB capacity limit.
+  // Pulse/Breathe cycle synchronizes with live system RAM utilization, slowing
+  // down as the 8GB Scarcity Protocol capacity is reached.
   // =========================================================================
+  const runtime = useCamelotRuntime();
   const [breatheModeActive, setBreatheModeActive] = useState<boolean>(true);
   const [simulatedRamMB, setSimulatedRamMB] = useState<number | null>(null);
   const [showRespirationPanel, setShowRespirationPanel] = useState<boolean>(false);
 
-  const capacityMB = vitals?.scarcityCapMB || 8192; // 8GB Boundary
-  const activeUsedRamMB = simulatedRamMB !== null 
-    ? simulatedRamMB 
-    : (vitals?.usedRamMB ?? 4890);
+  const liveRamUsedMB = runtime.cloudBrain?.host.ramUsedMB ?? vitals?.usedRamMB ?? 4890;
+  const capacityMB = runtime.cloudBrain?.host.ramCapMB || 8192; // 8GB Boundary
+  const activeUsedRamMB = simulatedRamMB !== null ? simulatedRamMB : liveRamUsedMB;
 
   const ramRatio = Math.min(Math.max(activeUsedRamMB / capacityMB, 0.08), 0.995);
   const ramPercent = Math.round(ramRatio * 100);
 
-  // Respiration formula:
+  // Respiration formula (slows continuously as 8GB capacity is approached):
   // Light memory (~15-25%): 2.2s - 2.8s swift pulse (lively, agile)
-  // Nominal memory (~60%): 4.6s - 5.0s steady rhythmic cadence
-  // Heavy memory (~85%): 8.0s - 9.0s deep, heavy respiration
-  // Critical memory near 8GB limit (~98%): 12.0s - 13.5s massive slow heave
+  // Nominal memory (~60%): 4.6s - 6.3s steady rhythmic cadence
+  // Heavy memory (~85%): 8.0s - 10.2s deep, heavy respiration
+  // Critical memory near 8GB limit (~98%): 12.0s - 13.0s massive slow heave
   const breatheDurationSec = 2.0 + Math.pow(ramRatio, 1.85) * 11.0;
   const breatheDurationCss = `${breatheDurationSec.toFixed(2)}s`;
   const breathsPerMinute = Math.round(60 / breatheDurationSec);
 
   // Glow color & depth shift with 8GB scarcity pressure
-  const breatheGlowColor = ramRatio > 0.88 
+  const breatheGlowColor = ramRatio > 0.88
     ? 'rgba(239, 68, 68, 0.75)' // Emergency red/crimson near 8GB limit
-    : ramRatio > 0.72 
+    : ramRatio > 0.72
       ? 'rgba(245, 158, 11, 0.7)' // Amber heavy pressure
-      : ramRatio > 0.45 
+      : ramRatio > 0.45
         ? 'rgba(212, 175, 55, 0.65)' // Luxora Gold nominal
         : 'rgba(34, 211, 238, 0.65)'; // Cyan agile light
 
   const breatheScale = (1.025 + ramRatio * 0.035).toFixed(3);
   const breatheZ = Math.round(12 + ramRatio * 18);
+
+  // Dynamically link CSS custom properties on the deck root container so every
+  // world tree CSS class (.world-tree-breathe-active, .world-tree-aura-active,
+  // .world-tree-veins-active, .tree-ripple-effect) tracks live RAM utilization.
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    el.style.setProperty('--tree-breathe-duration', breatheDurationCss);
+    el.style.setProperty('--tree-breathe-glow', breatheGlowColor);
+    el.style.setProperty('--tree-breathe-scale', breatheScale);
+    el.style.setProperty('--tree-breathe-z', `${breatheZ}px`);
+  }, [breatheDurationCss, breatheGlowColor, breatheScale, breatheZ]);
 
   // Sound Engine Sync
   useEffect(() => {
@@ -988,31 +1004,46 @@ export const MasterWorldTreeDeck: React.FC<MasterWorldTreeDeckProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center justify-between pt-1 border-t border-slate-800">
+          <div className="flex items-center justify-between pt-1 border-t border-slate-800 gap-2">
             <button
               onClick={() => {
                 audioEngine.playClick();
                 setSimulatedRamMB(null);
-                showFeedback('Reset to live kernel vitals');
+                showFeedback('Reset to live SSE kernel vitals');
               }}
               className="text-[9px] text-slate-400 hover:text-cyan-300 underline cursor-pointer"
             >
-              Reset to Live Vitals
+              {simulatedRamMB !== null ? 'Resume Live Vitals' : 'Live SSE Sync Active'}
             </button>
 
-            <button
-              onClick={() => {
-                audioEngine.playClick();
-                setBreatheModeActive(!breatheModeActive);
-              }}
-              className={`px-2.5 py-1 rounded-lg text-[9px] font-bold border transition-all cursor-pointer ${
-                breatheModeActive
-                  ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#D4AF37]'
-                  : 'bg-slate-900 border-slate-700 text-slate-400'
-              }`}
-            >
-              {breatheModeActive ? 'BREATHE: ON' : 'BREATHE: OFF'}
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => {
+                  audioEngine.playClick();
+                  setSimulatedRamMB(null);
+                  void runtime.executeCommand('optimize-memory');
+                  showFeedback('Kernel optimize-memory invoked — respiration accelerating');
+                }}
+                className="px-2 py-1 rounded-lg text-[9px] font-bold border border-emerald-500/50 bg-emerald-950/70 text-emerald-300 hover:bg-emerald-900 cursor-pointer"
+                title="Run kernel optimize-memory to free RAM and quicken respiration"
+              >
+                QUICK RECLAIM
+              </button>
+
+              <button
+                onClick={() => {
+                  audioEngine.playClick();
+                  setBreatheModeActive(!breatheModeActive);
+                }}
+                className={`px-2.5 py-1 rounded-lg text-[9px] font-bold border transition-all cursor-pointer ${
+                  breatheModeActive
+                    ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#D4AF37]'
+                    : 'bg-slate-900 border-slate-700 text-slate-400'
+                }`}
+              >
+                {breatheModeActive ? 'BREATHE: ON' : 'BREATHE: OFF'}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1078,7 +1109,8 @@ export const MasterWorldTreeDeck: React.FC<MasterWorldTreeDeckProps> = ({
       {continuityLayout === 'showcase' ? (
         <div className="w-full">
           <Interactive3DShowcase
-            vitals={vitals}
+            vitals={{ ...vitals, usedRamMB: activeUsedRamMB, scarcityCapMB: capacityMB }}
+            breatheModeActive={breatheModeActive}
             onNavigateTab={onNavigateTab}
             onExecuteCommand={onExecuteCommand}
             onSwitchContinuityView={(view) => setContinuityLayout(view)}
@@ -1199,7 +1231,17 @@ export const MasterWorldTreeDeck: React.FC<MasterWorldTreeDeckProps> = ({
                     backgroundColor: '#050505'
                   }}
                 >
-                  {/* Master Image */}
+                  {/* Bio-luminescent Aura synced to 8GB RAM utilization */}
+                  <div
+                    className={`absolute inset-0 pointer-events-none transition-opacity duration-700 ${
+                      breatheModeActive ? 'world-tree-aura-active' : 'opacity-20'
+                    }`}
+                    style={{
+                      background: `radial-gradient(ellipse at 50% 50%, ${breatheGlowColor} 0%, rgba(46, 8, 84, 0.25) 55%, transparent 80%)`
+                    }}
+                  />
+
+                  {/* Master Image with RAM-linked breathing class */}
                   <div 
                     className="absolute inset-0 pointer-events-none transition-transform duration-300 ease-out"
                     style={{
@@ -1207,15 +1249,17 @@ export const MasterWorldTreeDeck: React.FC<MasterWorldTreeDeckProps> = ({
                       transformStyle: 'preserve-3d'
                     }}
                   >
-                    <img 
-                      src="/1787629062694-01a036fd-ed60-74c1-b1c7-5e5177f9ba69.png"
-                      onError={(e) => {
-                        (e.currentTarget as HTMLImageElement).src = 'https://i.postimg.cc/Lssx07X3/1787629062694-01a036fd-ed60-74c1-b1c7-5e5177f9ba69.png';
-                      }}
-                      alt="Camelot-OS Sovereign World Tree"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-auto min-h-[140%] object-cover object-center pointer-events-none transition-all duration-700 brightness-105 contrast-110 select-none"
-                    />
+                    <div className={`w-full h-full ${breatheModeActive ? 'world-tree-breathe-active' : ''}`}>
+                      <img 
+                        src="/1787629062694-01a036fd-ed60-74c1-b1c7-5e5177f9ba69.png"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).src = 'https://i.postimg.cc/Lssx07X3/1787629062694-01a036fd-ed60-74c1-b1c7-5e5177f9ba69.png';
+                        }}
+                        alt="Camelot-OS Sovereign World Tree"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-auto min-h-[140%] object-cover object-center pointer-events-none transition-all duration-700 brightness-105 contrast-110 select-none"
+                      />
+                    </div>
                   </div>
 
                   {/* WebGL Overlay */}
@@ -1338,6 +1382,14 @@ export const MasterWorldTreeDeck: React.FC<MasterWorldTreeDeckProps> = ({
                     className="w-full h-auto min-h-[140%] object-cover object-center pointer-events-none transition-all duration-700 brightness-105 contrast-110 saturate-125 select-none"
                   />
                 </div>
+
+                {/* Bio-luminescent Veins Overlay synced to respiration cadence */}
+                <div
+                  className={`absolute inset-0 pointer-events-none ${breatheModeActive ? 'world-tree-veins-active' : 'opacity-20'}`}
+                  style={{
+                    background: `radial-gradient(circle at 50% 54%, ${breatheGlowColor} 0%, transparent 58%)`
+                  }}
+                />
 
                 {/* Ambient Depth Scanlines & Vignettes */}
                 <div 
@@ -1786,6 +1838,13 @@ export const MasterWorldTreeDeck: React.FC<MasterWorldTreeDeckProps> = ({
         )}
         {activeModal === 'ouroboros' && (
           <OuroborosModal isOpen={true} onClose={() => setActiveModal(null)} />
+        )}
+        {activeModal === 'diagnostics' && (
+          <SystemDiagnosticsModal
+            isOpen={true}
+            onClose={() => setActiveModal(null)}
+            onOptimizeMemory={() => onExecuteCommand && onExecuteCommand('optimize')}
+          />
         )}
       </Suspense>
     </div>

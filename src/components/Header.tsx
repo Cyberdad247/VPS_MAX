@@ -1,32 +1,33 @@
 import React, { useState } from 'react';
-import { 
-  ShieldCheck, 
-  Terminal, 
-  Cpu, 
-  Activity, 
-  Copy, 
-  Play, 
-  Send, 
-  CheckCircle2, 
-  Server, 
-  Layers, 
-  Lock, 
-  ScrollText,
+import {
+  Activity,
+  AlertTriangle,
+  BookOpen,
+  Bot,
+  CheckCircle2,
+  ChevronRight,
+  Copy,
+  Cpu,
   FileCode,
   Flame,
-  Sparkles,
-  TreeDeciduous,
-  Radio,
-  Minus,
-  Plus,
-  Crown,
-  Eye,
-  Key,
   HardDrive,
-  BookOpen,
-  Bot
+  Layers,
+  Lock,
+  Menu,
+  Minus,
+  Play,
+  Plus,
+  Send,
+  Server,
+  ShieldCheck,
+  Sparkles,
+  Terminal,
+  TreeDeciduous,
+  X,
+  Zap
 } from 'lucide-react';
-import { SystemVitals } from '../types';
+import { useCamelotRuntime } from '../runtime/CamelotRuntimeContext';
+import type { SystemVitals } from '../types';
 
 interface HeaderProps {
   activeTab: string;
@@ -39,6 +40,7 @@ interface HeaderProps {
   onCopyScript: () => void;
   isTabMinimized?: boolean;
   onToggleTabMinimize?: () => void;
+  onOpenDiagnostics?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -51,54 +53,89 @@ export const Header: React.FC<HeaderProps> = ({
   copied,
   onCopyScript,
   isTabMinimized = false,
-  onToggleTabMinimize
+  onToggleTabMinimize,
+  onOpenDiagnostics
 }) => {
+  const runtime = useCamelotRuntime();
   const [compactHeader, setCompactHeader] = useState(false);
-  const ramPercent = Math.round((vitals.usedRamMB / vitals.scarcityCapMB) * 100);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const tabs = [
-    { id: 'deck', label: 'World Tree UI (2D ➔ 3D Continuity)', icon: TreeDeciduous },
-    { id: 'hermes', label: 'Hermes Agent Dashboard', icon: Bot },
-    { id: 'vps_init', label: 'VPS Hub Initiation (vps3573819)', icon: Server },
-    { id: 'docs', label: 'Docs Forge (νKG-Crystal)', icon: BookOpen },
-    { id: 'operator', label: 'HTMX Console & WebGPU HUD', icon: ShieldCheck },
-    { id: 'bento', label: 'Bento Grid Hub', icon: Layers },
-    { id: 'terminal', label: 'Baremetal Terminal', icon: Terminal },
-    { id: 'vkg', label: 'VKG-HUD Services', icon: HardDrive },
-    { id: 'mission', label: 'Mission Arena', icon: Flame },
-    { id: 'laws', label: 'Sovereign Laws & Ledger', icon: Lock },
-    { id: 'scarcity', label: '8GB Scarcity Protocol', icon: Cpu },
-    { id: 'script', label: 'Master Bootstrap Script', icon: FileCode }
+  const liveRamMB = runtime.cloudBrain?.host.ramUsedMB ?? vitals.usedRamMB;
+  const liveRamCap = runtime.cloudBrain?.host.ramCapMB ?? 8192;
+  const liveCpuPct = runtime.cloudBrain?.host.cpuUsagePercent ?? 24.8;
+  const ramPercent = Math.min(100, Math.round((liveRamMB / Math.max(liveRamCap, 1)) * 100));
+  const isCritical = ramPercent >= 90 || liveCpuPct >= 90;
+
+  const tabCategories = [
+    {
+      category: 'Primary HUDs & World Tree',
+      items: [
+        { id: 'cockpit', label: '3-Pane Bento Cockpit (2D-3D Tree)', icon: Sparkles, desc: 'Cloud Brain HUD & Persona Battle Stations' },
+        { id: 'deck', label: 'World Tree Deck', icon: TreeDeciduous, desc: 'Deep Strata Spatial Continuity' },
+        { id: 'hermes', label: 'Hermes Agent Dashboard', icon: Bot, desc: 'Autonomous Sub-agent Swarm' },
+        { id: 'operator', label: 'HTMX Operator Console', icon: ShieldCheck, desc: 'Low-latency baremetal console' }
+      ]
+    },
+    {
+      category: 'VPS Infrastructure & Daemons',
+      items: [
+        { id: 'vps_init', label: 'VPS Hub Initiation', icon: Server, desc: 'InterServer KVM Baremetal' },
+        { id: 'bento', label: 'Bento Grid Hub', icon: Layers, desc: 'Service telemetry overview' },
+        { id: 'terminal', label: 'Baremetal Terminal', icon: Terminal, desc: 'Direct systemd & shell bridge' },
+        { id: 'vkg', label: 'VKG-HUD Services', icon: HardDrive, desc: 'Knowledge graph & memory slabs' }
+      ]
+    },
+    {
+      category: 'Kinetic Arena & Code Forge',
+      items: [
+        { id: 'mission', label: 'Mission Arena', icon: Flame, desc: 'Kinetic agent mission runner' },
+        { id: 'docs', label: 'Docs Forge (νKG)', icon: BookOpen, desc: 'Master architecture blueprints' },
+        { id: 'script', label: 'Bootstrap Script', icon: FileCode, desc: 'One-line shell generator' }
+      ]
+    },
+    {
+      category: 'Governance & Scarcity',
+      items: [
+        { id: 'laws', label: 'Sovereign Laws & Ledger', icon: Lock, desc: 'Immutable laws & Z3 proof ledger' },
+        { id: 'scarcity', label: '8GB Scarcity Protocol', icon: Cpu, desc: 'Hard cgroups memory clamps' }
+      ]
+    }
   ];
 
+  const allTabs = tabCategories.flatMap((c) => c.items);
+  const currentTabMeta = allTabs.find((t) => t.id === activeTab) || allTabs[0];
+
+  const handleSelectTab = (id: string) => {
+    setActiveTab(id);
+    setMobileMenuOpen(false);
+  };
+
   return (
-    <header className="border-b border-cyan-900/50 bg-[#060a14]/95 backdrop-blur-xl sticky top-0 z-40">
-      {/* Top Banner / System Ribbon */}
+    <header className="border-b border-cyan-900/50 bg-[#050811]/95 backdrop-blur-xl sticky top-0 z-40">
+      {/* Top Directive Ribbon */}
       {!compactHeader && (
-        <div className="px-4 py-1.5 bg-gradient-to-r from-[#050505] via-[#0a1224] to-[#2E0854]/70 border-b border-[#D4AF37]/30 flex flex-wrap items-center justify-between text-xs gap-3 font-mono">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#2E0854]/80 border border-[#D4AF37]/50 text-[#D4AF37] shadow-[0_0_12px_rgba(212,175,55,0.3)]">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span className="font-bold text-[10px] uppercase tracking-wider">Ω_EXCALIBUR_V1000 // AEGIS SHIELD</span>
-            </div>
-            <div className="hidden sm:flex items-center gap-2 text-slate-300 text-[11px]">
-              <span className="text-[#D4AF37] font-bold">ANYA_IS_THE_GATE</span>
-              <span className="text-slate-600">|</span>
-              <span>HOST: <span className="text-cyan-200 font-semibold">{vitals.targetHost}</span></span>
-              <span className="text-slate-600">|</span>
-              <span className="text-purple-300">BitNet 1.58b Ternary Plane</span>
-              <span className="text-slate-600">|</span>
-              <span className="text-amber-400">8GB Strict Edge Boundary</span>
+        <div className="px-3 sm:px-4 py-1.5 bg-gradient-to-r from-[#050507] via-[#0a1122] to-[#1a092c] border-b border-[#d4af37]/30 flex flex-wrap items-center justify-between text-xs gap-2 font-mono">
+          <div className="flex items-center gap-2 sm:gap-3 text-[11px]">
+            <span className="flex items-center gap-1.5 text-[#d4af37] font-bold uppercase tracking-wider">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#d4af37] shrink-0" />
+              <span>Ω_EXCALIBUR_V1000</span>
+            </span>
+            <div className="hidden md:flex items-center gap-2 text-slate-300">
+              <span className="text-slate-600">·</span>
+              <span>HOST {runtime.cloudBrain?.host.ip || vitals.targetHost}</span>
+              <span className="text-slate-600">·</span>
+              <span className="text-purple-300">BitNet 1.58b</span>
+              <span className="text-slate-600">·</span>
+              <span className="text-amber-400">8GB Bound</span>
             </div>
           </div>
 
-          {/* Quick Directives & Actions */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 max-w-full">
             <button
               id="btn-quick-golive"
+              type="button"
               onClick={onGoLive}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs transition-all shadow-[0_0_12px_rgba(245,158,11,0.35)] active:scale-95"
-              title="Execute //GO_LIVE deployment"
+              className="flex items-center gap-1 px-2.5 py-1 min-h-[34px] bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs transition-all active:scale-95 shrink-0"
             >
               <Play className="w-3.5 h-3.5 fill-black" />
               <span>//GO_LIVE</span>
@@ -106,9 +143,9 @@ export const Header: React.FC<HeaderProps> = ({
 
             <button
               id="btn-quick-dispatch"
+              type="button"
               onClick={onDispatch}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-cyan-500/40 text-xs transition-all active:scale-95"
-              title="Dispatch directives to engineering"
+              className="hidden sm:flex items-center gap-1 px-2.5 py-1 min-h-[34px] bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-cyan-500/40 text-xs transition-all active:scale-95 shrink-0"
             >
               <Send className="w-3.5 h-3.5 text-cyan-400" />
               <span>//DISPATCH</span>
@@ -116,29 +153,45 @@ export const Header: React.FC<HeaderProps> = ({
 
             <button
               id="btn-quick-mission"
+              type="button"
               onClick={onRunMission}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-purple-950/80 hover:bg-purple-900 text-purple-300 border border-purple-500/40 text-xs transition-all active:scale-95"
-              title="Dispatch sovereign knight agent mission"
+              className="hidden md:flex items-center gap-1 px-2.5 py-1 min-h-[34px] bg-purple-950/80 hover:bg-purple-900 text-purple-300 border border-purple-500/40 text-xs transition-all active:scale-95 shrink-0"
             >
               <Flame className="w-3.5 h-3.5 text-amber-400" />
               <span>//RUN_MISSION</span>
             </button>
 
+            {onOpenDiagnostics && (
+              <button
+                id="btn-quick-diagnostics"
+                type="button"
+                onClick={onOpenDiagnostics}
+                className={`flex items-center gap-1 px-2.5 py-1 min-h-[34px] border text-xs transition-all active:scale-95 shrink-0 ${
+                  isCritical
+                    ? 'bg-rose-950 border-rose-500 text-rose-200 animate-pulse'
+                    : 'bg-cyan-950/90 hover:bg-cyan-900 text-cyan-300 border-cyan-500/50'
+                }`}
+              >
+                <Activity className="w-3.5 h-3.5 animate-pulse" />
+                <span>//DIAGNOSTICS</span>
+              </button>
+            )}
+
             <button
               id="btn-quick-copy"
+              type="button"
               onClick={onCopyScript}
-              className="flex items-center gap-1 px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-xs transition-all"
-              title="Copy Raw Master Bootstrap Script"
+              className="hidden sm:flex items-center gap-1 px-2.5 py-1 min-h-[34px] bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-xs transition-all shrink-0"
             >
               {copied ? (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="text-emerald-300 font-bold">Copied!</span>
+                  <span className="text-emerald-300 font-bold">Copied</span>
                 </>
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Copy Script</span>
+                  <span>Script</span>
                 </>
               )}
             </button>
@@ -146,94 +199,109 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       )}
 
-      {/* Main Identity & Status Header */}
-      <div className="px-4 py-2.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        
-        {/* Left: Glowing World Tree Logo & Title */}
-        <div className="flex items-center gap-3.5">
-          <div className="relative w-10 h-10 rounded-xl bg-gradient-to-br from-[#0c1e38] via-[#091428] to-[#120f26] border-2 border-cyan-400/60 flex items-center justify-center text-cyan-300 shadow-[0_0_20px_rgba(34,211,238,0.35)]">
-            <TreeDeciduous className="w-5 h-5 text-amber-300 animate-pulse" />
-            <div className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping"></div>
+      {/* Main Identity & Vitals Header */}
+      <div className="px-3 sm:px-4 py-2 flex items-center justify-between gap-2 sm:gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className="md:hidden min-w-[44px] min-h-[44px] bg-slate-900/90 border border-cyan-500/40 text-cyan-300 flex items-center justify-center active:scale-95 hover:bg-cyan-950"
+            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          >
+            {mobileMenuOpen ? <X className="w-5 h-5 text-amber-400" /> : <Menu className="w-5 h-5 text-cyan-400" />}
+          </button>
+
+          <div className="w-9 h-9 bg-[#0a1428] border border-cyan-400/60 flex items-center justify-center text-[#d4af37] shrink-0">
+            <TreeDeciduous className="w-5 h-5" />
           </div>
 
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="font-heraldic text-lg sm:text-xl font-bold tracking-wider text-white flex items-center gap-2">
-                Camelot-OS <span className="text-cyan-400 font-sans font-semibold">World Tree</span>
-              </h1>
-              <span className="px-2 py-0.5 text-[9px] uppercase font-mono font-bold tracking-wider rounded bg-cyan-950/90 text-cyan-300 border border-cyan-500/40">
-                vMAX OMEGA TITAN
-              </span>
-            </div>
-            <p className="text-[10px] text-amber-400 font-mono tracking-widest font-semibold flex items-center gap-2 uppercase">
-              <span>THE SOVEREIGN CONTEXT ENGINE</span>
-              <span className="text-slate-600">•</span>
-              <span className="text-slate-400 font-normal">NO DOCKER // NATIVE PROCESSES</span>
+          <div className="min-w-0">
+            <h1 className="font-heraldic text-base sm:text-xl font-bold tracking-wider text-white truncate">
+              Camelot-OS <span className="text-cyan-400 font-sans font-semibold">World Tree</span>
+            </h1>
+            <p className="text-[10px] text-amber-400 font-mono tracking-wider uppercase truncate">
+              SOVEREIGN CLOUD BRAIN · vMAX OMEGA
             </p>
           </div>
         </div>
 
-        {/* Right: Status & Compact Controls */}
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Glowing Emerald Box: SYSTEM STATUS: NOMINAL */}
-          <div className="px-3 py-1.5 rounded-xl bg-emerald-950/80 border-2 border-emerald-500/60 shadow-[0_0_25px_rgba(16,185,129,0.35)] flex items-center gap-2 font-mono">
-            <div className="relative flex items-center justify-center">
-              <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-              <span className="absolute w-3.5 h-3.5 rounded-full bg-emerald-400/40 animate-ping"></span>
-            </div>
-            <div>
-              <div className="text-[8px] text-emerald-400 font-bold uppercase tracking-widest leading-none">
-                GIDEON GATE CONVERGENCE
-              </div>
-              <div className="text-[11px] font-bold text-white tracking-wide">
-                STATUS: <span className="text-emerald-300">NOMINAL</span>
-              </div>
-            </div>
+        {/* Right: Live Host Gauges & Quick Reclaim */}
+        <div className="flex items-center gap-2 shrink-0 font-mono">
+          <div
+            className={`px-2.5 py-1.5 border flex items-center gap-2 text-xs ${
+              isCritical
+                ? 'bg-rose-950/80 border-rose-500 text-rose-200'
+                : 'bg-[#031d12] border-emerald-500/50 text-emerald-300'
+            }`}
+          >
+            {isCritical ? (
+              <AlertTriangle className="w-3.5 h-3.5 text-rose-400 animate-pulse shrink-0" />
+            ) : (
+              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+            )}
+            <span className="text-[10px] sm:text-xs font-bold">
+              {isCritical ? 'THRESHOLD >90%' : 'NOMINAL'}
+            </span>
           </div>
 
-          {/* Scarcity RAM Pill */}
-          <div className="bg-[#050b17] border border-cyan-900/60 rounded-xl px-3 py-1.5 flex items-center gap-2.5 font-mono text-xs">
-            <Cpu className="w-4 h-4 text-cyan-400" />
-            <div>
-              <div className="flex items-center justify-between gap-2 text-[10px]">
-                <span className="text-slate-400">8GB RAM</span>
-                <span className="font-bold text-cyan-300">{ramPercent}% ({((vitals.usedRamMB) / 1024).toFixed(1)}G)</span>
-              </div>
-              <div className="w-20 h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1">
-                <div 
-                  className="h-full bg-gradient-to-r from-cyan-400 to-amber-400 rounded-full"
-                  style={{ width: `${ramPercent}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Toggle Header Ribbons */}
           <button
+            type="button"
+            onClick={onOpenDiagnostics}
+            className={`border px-2.5 py-1.5 flex items-center gap-2 text-xs transition-all min-h-[38px] ${
+              isCritical
+                ? 'bg-rose-950/60 border-rose-500 text-rose-200'
+                : 'bg-[#050b17] hover:bg-[#071329] border-cyan-900/60 hover:border-cyan-400/80 text-cyan-300'
+            }`}
+            title="Open System Diagnostics & Bottleneck Inspector"
+          >
+            <Cpu className="w-4 h-4 shrink-0" />
+            <div className="text-left leading-tight">
+              <div className="text-[10px] font-bold">
+                RAM {ramPercent}% · CPU {liveCpuPct.toFixed(0)}%
+              </div>
+              <div className="text-[8.5px] text-slate-400 hidden sm:block">
+                {(liveRamMB / 1024).toFixed(2)} / 8.00 GB
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void runtime.executeCommand('optimize-memory')}
+            className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 min-h-[38px] bg-amber-950/60 hover:bg-amber-900 border border-[#d4af37]/50 text-[#d4af37] text-[10px] font-bold transition-all active:scale-95"
+            title="Quick Reclaim Host RAM via optimize-memory"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span>RECLAIM</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setCompactHeader(!compactHeader)}
-            className="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-cyan-300 transition-all text-[11px]"
-            title={compactHeader ? "Expand Header Ribbon" : "Compact Header"}
+            className="p-1.5 bg-slate-900 border border-slate-800 text-slate-400 hover:text-cyan-300 transition-all hidden sm:block"
+            title={compactHeader ? 'Expand Header Ribbon' : 'Compact Header'}
+            aria-label={compactHeader ? 'Expand Header Ribbon' : 'Compact Header'}
           >
             {compactHeader ? <Plus className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
           </button>
         </div>
-
       </div>
 
-      {/* Navigation Tabs */}
-      <div className="px-4 flex items-center justify-between overflow-x-auto border-t border-cyan-950/80 bg-[#040812]">
+      {/* Desktop Navigation Tabs */}
+      <div className="hidden md:flex px-4 items-center justify-between overflow-x-auto border-t border-cyan-950/80 bg-[#040812]">
         <div className="flex items-center gap-1">
-          {tabs.map((tab) => {
+          {allTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 id={`tab-${tab.id}`}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-3 py-2 text-xs font-mono font-medium whitespace-nowrap transition-all border-b-2 ${
+                type="button"
+                onClick={() => handleSelectTab(tab.id)}
+                className={`flex items-center gap-2 px-3 py-2 text-xs font-mono font-medium whitespace-nowrap transition-all border-b-2 min-h-[40px] ${
                   isActive
-                    ? 'border-cyan-400 text-cyan-300 bg-cyan-950/40 shadow-[inset_0_-8px_12px_rgba(34,211,238,0.08)]'
+                    ? 'border-cyan-400 text-cyan-300 bg-cyan-950/40'
                     : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900/40'
                 }`}
               >
@@ -246,15 +314,132 @@ export const Header: React.FC<HeaderProps> = ({
 
         {onToggleTabMinimize && (
           <button
+            type="button"
             onClick={onToggleTabMinimize}
-            className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono text-slate-400 hover:text-cyan-300 bg-slate-900/70 border border-slate-800 rounded my-1 shrink-0 ml-2"
-            title="Minimize active view"
+            className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono text-slate-400 hover:text-cyan-300 bg-slate-900/70 border border-slate-800 my-1 shrink-0 ml-2"
           >
             {isTabMinimized ? <Plus className="w-3 h-3 text-cyan-400" /> : <Minus className="w-3 h-3 text-cyan-400" />}
-            <span>{isTabMinimized ? 'RESTORE VIEW' : 'MINIMIZE VIEW'}</span>
+            <span>{isTabMinimized ? 'RESTORE' : 'MINIMIZE'}</span>
           </button>
         )}
       </div>
+
+      {/* Mobile Fast Selector Bar */}
+      <div className="md:hidden px-3 py-1.5 bg-[#040812] border-t border-cyan-950/80 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          className="flex items-center gap-2 text-xs font-mono text-cyan-300 font-bold truncate text-left min-h-[40px] flex-1"
+        >
+          {React.createElement(currentTabMeta.icon, { className: 'w-4 h-4 text-cyan-400 shrink-0' })}
+          <span className="truncate">{currentTabMeta.label}</span>
+          <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          className="px-2.5 py-1.5 min-h-[36px] bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 text-[10px] font-mono font-bold shrink-0"
+        >
+          HUDS ({allTabs.length})
+        </button>
+      </div>
+
+      {/* Mobile Slide-out Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex flex-col md:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm h-full bg-[#050914] border-r border-cyan-900/60 flex flex-col shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 border-b border-cyan-900/60 bg-[#080f20] flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <TreeDeciduous className="w-5 h-5 text-[#d4af37]" />
+                <div>
+                  <h2 className="text-sm font-bold text-white font-mono">CAMELOT-OS NAVIGATION</h2>
+                  <p className="text-[10px] text-cyan-400 font-mono">Select Active Console</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="w-11 h-11 bg-slate-900 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center"
+                aria-label="Close Navigation Drawer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-3 bg-[#060c1a] border-b border-cyan-950 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onGoLive();
+                }}
+                className="min-h-[44px] bg-amber-500 text-black font-bold text-xs flex items-center justify-center gap-1.5 font-mono"
+              >
+                <Play className="w-4 h-4 fill-black" />
+                <span>//GO_LIVE</span>
+              </button>
+
+              {onOpenDiagnostics && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenDiagnostics();
+                  }}
+                  className="min-h-[44px] bg-cyan-950 text-cyan-300 border border-cyan-500/50 font-bold text-xs flex items-center justify-center gap-1.5 font-mono"
+                >
+                  <Activity className="w-4 h-4 text-cyan-400" />
+                  <span>DIAGNOSTICS</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-4 font-mono">
+              {tabCategories.map((cat) => (
+                <div key={cat.category} className="space-y-1.5">
+                  <div className="text-[10px] font-bold text-amber-400 uppercase tracking-wider px-1">
+                    {cat.category}
+                  </div>
+                  <div className="space-y-1">
+                    {cat.items.map((tab) => {
+                      const Icon = tab.icon;
+                      const isActive = activeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => handleSelectTab(tab.id)}
+                          className={`w-full min-h-[48px] px-3 py-2 text-left flex items-center justify-between gap-3 border ${
+                            isActive
+                              ? 'bg-cyan-950/80 border-cyan-400 text-white'
+                              : 'bg-[#091024]/60 border-slate-800/80 text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-cyan-300' : 'text-slate-400'}`} />
+                            <div className="truncate">
+                              <span className="text-xs font-bold block truncate">{tab.label}</span>
+                              <span className="text-[10px] text-slate-400 block truncate font-sans">{tab.desc}</span>
+                            </div>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 };
