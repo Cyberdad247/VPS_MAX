@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Save,
   Search,
+  Server,
   ShieldAlert,
   Sparkles
 } from 'lucide-react';
@@ -21,14 +22,22 @@ import { useFirebaseAuth } from '../../runtime/FirebaseAuthContext';
 import type {
   ForgeStateSnapshot,
   HermesReviewResponse,
-  HermesState
+  HermesState,
+  SkillRecord
 } from '../../types/forgeTypes';
 import { audioEngine } from '../../utils/audioEngine';
 import { RolePersonaChat } from '../multimodal/RolePersonaChat';
+import { ApexSkillsChapter } from './ApexSkillsChapter';
+import { HermesVpsGatewayPanel } from './HermesVpsGatewayPanel';
 import { ParallaxStratumBanner } from './ParallaxStratumBanner';
 
 interface OuroborosHermesChapterProps {
   hermes: HermesState;
+  skills?: SkillRecord[];
+  activeNotebookId?: string;
+  requestedTab?: 'vps' | 'hermes' | 'skills' | 'chat';
+  compactHeader?: boolean;
+  onFocusMode?: () => void;
   onStateUpdated: (next: ForgeStateSnapshot) => void;
   onTriggerReward: (label: string, xpDelta: number) => void;
   onJumpToApex: () => void;
@@ -36,13 +45,24 @@ interface OuroborosHermesChapterProps {
 
 export const OuroborosHermesChapter: React.FC<OuroborosHermesChapterProps> = ({
   hermes,
+  skills = [],
+  activeNotebookId,
+  requestedTab,
+  compactHeader = false,
+  onFocusMode,
   onStateUpdated,
   onTriggerReward,
   onJumpToApex
 }) => {
   const { user, signIn } = useFirebaseAuth();
 
-  const [chapterTab, setChapterTab] = useState<'hermes' | 'chat'>('hermes');
+  const [chapterTab, setChapterTab] = useState<'vps' | 'hermes' | 'skills' | 'chat'>(
+    requestedTab || 'vps'
+  );
+
+  useEffect(() => {
+    if (requestedTab) setChapterTab(requestedTab);
+  }, [requestedTab]);
   const [docTab, setDocTab] = useState<'memory' | 'user'>('memory');
   const [memoryDraft, setMemoryDraft] = useState(hermes.memoryMd);
   const [userDraft, setUserDraft] = useState(hermes.userMd);
@@ -188,69 +208,134 @@ export const OuroborosHermesChapter: React.FC<OuroborosHermesChapterProps> = ({
     );
   };
 
+  const tabBar = (
+    <div className="flex flex-wrap items-center gap-1 bg-[#030d12]/90 border border-cyan-500/25 p-1">
+      <button
+        type="button"
+        onClick={() => {
+          audioEngine.playClick();
+          setChapterTab('vps');
+        }}
+        className={`px-3.5 py-2 min-h-[38px] text-xs font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+          chapterTab === 'vps'
+            ? 'bg-emerald-400 text-[#01070a] font-semibold'
+            : 'text-slate-300 hover:text-emerald-200'
+        }`}
+      >
+        <Server className="w-3.5 h-3.5" />
+        <span>Live VPS Gateway</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          audioEngine.playClick();
+          setChapterTab('hermes');
+        }}
+        className={`px-3.5 py-2 min-h-[38px] text-xs font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+          chapterTab === 'hermes'
+            ? 'bg-amber-400 text-[#01070a] font-semibold'
+            : 'text-slate-300 hover:text-amber-200'
+        }`}
+      >
+        <BrainCircuit className="w-3.5 h-3.5" />
+        <span>Memory &amp; Review</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          audioEngine.playClick();
+          setChapterTab('skills');
+        }}
+        className={`px-3.5 py-2 min-h-[38px] text-xs font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+          chapterTab === 'skills'
+            ? 'bg-amber-300 text-[#01070a] font-semibold'
+            : 'text-slate-300 hover:text-amber-200'
+        }`}
+      >
+        <Sparkles className="w-3.5 h-3.5" />
+        <span>Apex Skills</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          audioEngine.playClick();
+          setChapterTab('chat');
+        }}
+        className={`px-3.5 py-2 min-h-[38px] text-xs font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+          chapterTab === 'chat'
+            ? 'bg-cyan-400 text-[#01070a] font-semibold'
+            : 'text-slate-300 hover:text-cyan-200'
+        }`}
+      >
+        <MessageSquare className="w-3.5 h-3.5" />
+        <span>Persona Chat</span>
+      </button>
+    </div>
+  );
+
   return (
     <section
-      id="chapter-ouroboros"
-      data-chapter="ouroboros"
+      id={compactHeader ? undefined : 'stratum-hermes'}
+      data-stratum={compactHeader ? undefined : 'hermes'}
       aria-labelledby="heading-ouroboros"
-      className="relative w-full bg-[#01070a] border-b border-cyan-500/20 py-16 lg:py-20"
+      className={
+        compactHeader
+          ? 'relative w-full bg-[#01070a] py-6 sm:py-8'
+          : 'relative w-full bg-[#01070a]/92 border-b border-cyan-500/20 py-14 lg:py-18'
+      }
     >
-      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        {/* Full-Bleed Pinned Parallax Banner */}
-        <ParallaxStratumBanner
-          headingId="heading-ouroboros"
-          imageSrc={sceneTrunkImg}
-          imageAlt="Golden Ouroboros World Tree trunk with spiraling illuminated conduits"
-          elevation="Elevation +1200m"
-          stratumName="Axis Trunk · Ouroboros SSM"
-          repoTag="NousResearch/hermes-agent · Firestore Sync · Multi-Turn Persona Chat"
-          title="03. Hermes Memory Loop & Multi-Turn Council Studio"
-          description={
-            <>
-              Compact durable context inside budget-bounded{' '}
-              <code className="font-mono text-amber-300 text-xs">MEMORY.md</code> /{' '}
-              <code className="font-mono text-cyan-300 text-xs">USER.md</code> synced to Firestore, crystallize
-              lessons into Apex Skills, and hold persistent multi-turn conversations with Council Personas.
-            </>
-          }
-          accentClass="text-amber-300"
-          actions={
-            <div className="flex items-center gap-1 bg-[#030d12]/90 border border-cyan-500/25 p-1">
-              <button
-                type="button"
-                onClick={() => {
-                  audioEngine.playClick();
-                  setChapterTab('hermes');
-                }}
-                className={`px-3.5 py-2 min-h-[38px] text-xs font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                  chapterTab === 'hermes'
-                    ? 'bg-amber-400 text-[#01070a] font-semibold'
-                    : 'text-slate-300 hover:text-amber-200'
-                }`}
-              >
-                <BrainCircuit className="w-3.5 h-3.5" />
-                <span>Hermes Loop &amp; Memory</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  audioEngine.playClick();
-                  setChapterTab('chat');
-                }}
-                className={`px-3.5 py-2 min-h-[38px] text-xs font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                  chapterTab === 'chat'
-                    ? 'bg-cyan-400 text-[#01070a] font-semibold'
-                    : 'text-slate-300 hover:text-cyan-200'
-                }`}
-              >
-                <MessageSquare className="w-3.5 h-3.5" />
-                <span>Multi-Turn Persona Chat</span>
-              </button>
+      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        {compactHeader ? (
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-cyan-500/20">
+            <div className="space-y-1">
+              <div className="text-xs font-mono text-emerald-300">
+                Ubuntu 26.04 HermesAgent · Bounded Memory &amp; Apex Skills
+              </div>
+              <h1 id="heading-ouroboros" className="font-heraldic text-2xl sm:text-3xl text-[#f3dfb5] leading-tight">
+                Hermes VPS &amp; Agent Studio
+              </h1>
             </div>
-          }
-        />
+            {tabBar}
+          </div>
+        ) : (
+          <ParallaxStratumBanner
+            headingId="heading-ouroboros"
+            imageSrc={sceneTrunkImg}
+            imageAlt="Golden Ouroboros World Tree trunk with spiraling illuminated conduits"
+            elevation="Elevation +1200m"
+            stratumName="Ouroboros Trunk · HermesAgent VPS"
+            repoTag="Ubuntu 26.04 · NousResearch/hermes-agent · Firestore · Apex Skills"
+            title="02. HermesAgent VPS, Memory Loop & Apex Skills"
+            description={
+              <>
+                Chat live with your Ubuntu 26.04 HermesAgent gateway, manage budget-bounded{' '}
+                <code className="font-mono text-amber-300 text-xs">MEMORY.md</code> /{' '}
+                <code className="font-mono text-cyan-300 text-xs">USER.md</code> synced to Firestore, run Apex{' '}
+                <code className="font-mono text-amber-300 text-xs">SKILL.md</code> packages, and hand off replies straight into Notebooks or Godot.
+              </>
+            }
+            accentClass="text-amber-300"
+            actions={tabBar}
+            onFocusMode={onFocusMode}
+          />
+        )}
 
-        {chapterTab === 'chat' ? (
+        {chapterTab === 'vps' ? (
+          <HermesVpsGatewayPanel
+            memoryMd={memoryDraft}
+            userMd={userDraft}
+            activeNotebookId={activeNotebookId}
+            onStateUpdated={onStateUpdated}
+            onTriggerReward={onTriggerReward}
+          />
+        ) : chapterTab === 'skills' ? (
+          <ApexSkillsChapter
+            compactHeader
+            skills={skills}
+            onStateUpdated={onStateUpdated}
+            onTriggerReward={onTriggerReward}
+          />
+        ) : chapterTab === 'chat' ? (
           <RolePersonaChat onTriggerReward={onTriggerReward} />
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

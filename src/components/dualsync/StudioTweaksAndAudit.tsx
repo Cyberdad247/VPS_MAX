@@ -297,8 +297,8 @@ export const StudioTweaksAndAudit: React.FC<StudioTweaksAndAuditProps> = ({
 
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="text-emerald-50 font-medium">2D Isometric Anatomy Rails</div>
-                <div className="text-[10px] text-slate-400">Elevation datum lines &amp; vascular callouts</div>
+                <div className="text-emerald-50 font-medium">3D SDF Stage HUD &amp; Reticle</div>
+                <div className="text-[10px] text-slate-400">Procedural WGSL 3×5 bitmask overlay &amp; targeting guides</div>
               </div>
               <button
                 type="button"

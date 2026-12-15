@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BookMarked,
@@ -12,6 +12,7 @@ import {
   Search,
   Server,
   Sparkles,
+  Terminal,
   Trash2
 } from 'lucide-react';
 import sceneCanopyImg from '../../assets/images/scene_canopy_brains_1797282289189.jpg';
@@ -24,11 +25,15 @@ import type {
   SkillRecord
 } from '../../types/forgeTypes';
 import { audioEngine } from '../../utils/audioEngine';
+import { NotebookLmTenantStudio } from '../canopy/NotebookLmTenantStudio';
 import { ParallaxStratumBanner } from './ParallaxStratumBanner';
 
 interface CanopyNotebookChapterProps {
   notebooks: NotebookRecord[];
   skills?: SkillRecord[];
+  requestedTab?: 'notebooklm' | 'studio' | 'documents' | 'semantic' | 'boilerplate';
+  compactHeader?: boolean;
+  onFocusMode?: () => void;
   onStateUpdated: (next: ForgeStateSnapshot) => void;
   onTriggerReward: (label: string, xpDelta: number) => void;
 }
@@ -45,13 +50,22 @@ interface SemanticMatchRow {
 export const CanopyNotebookChapter: React.FC<CanopyNotebookChapterProps> = ({
   notebooks,
   skills = [],
+  requestedTab,
+  compactHeader = false,
+  onFocusMode,
   onStateUpdated,
   onTriggerReward
 }) => {
   const runtime = useCamelotRuntime();
   const activeNotebook = notebooks[0] || null;
 
-  const [studioTab, setStudioTab] = useState<'studio' | 'documents' | 'semantic' | 'boilerplate'>('studio');
+  const [studioTab, setStudioTab] = useState<
+    'notebooklm' | 'studio' | 'documents' | 'semantic' | 'boilerplate'
+  >(requestedTab || 'notebooklm');
+
+  useEffect(() => {
+    if (requestedTab) setStudioTab(requestedTab);
+  }, [requestedTab]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>(
     () => activeNotebook?.sources.map((s) => s.id) || []
@@ -75,6 +89,19 @@ export const CanopyNotebookChapter: React.FC<CanopyNotebookChapterProps> = ({
   const [isSynthesizing, setIsSynthesizing] = useState(false);
   const [synthError, setSynthError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Live Hermes VPS grounded notebook bridge state
+  const [hermesPrompt, setHermesPrompt] = useState(
+    'Synthesize key operational decisions from these notebook sources for our Ubuntu 26.04 VPS.'
+  );
+  const [isAskingHermes, setIsAskingHermes] = useState(false);
+  const [hermesBridgeError, setHermesBridgeError] = useState<string | null>(null);
+  const [hermesBridgeNotice, setHermesBridgeNotice] = useState<string | null>(null);
+  const [hermesBridgeResult, setHermesBridgeResult] = useState<{
+    reply: string;
+    model: string;
+    latencyMs: number;
+  } | null>(null);
 
   // Multimodal Document & File Analyzer state
   const [docFile, setDocFile] = useState<{ name: string; mimeType: string; base64: string; sizeKB: number } | null>(
@@ -229,6 +256,79 @@ export const CanopyNotebookChapter: React.FC<CanopyNotebookChapterProps> = ({
       setSynthError('Network error while contacting /api/forge/notebook/synthesize.');
     } finally {
       setIsSynthesizing(false);
+    }
+  };
+
+  const handleAskHermesVps = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeNotebook || !hermesPrompt.trim() || isAskingHermes) return;
+    audioEngine.playClick();
+    setIsAskingHermes(true);
+    setHermesBridgeError(null);
+    setHermesBridgeNotice(null);
+
+    const chosenSources = activeNotebook.sources.filter((s) =>
+      selectedSourceIds.length > 0 ? selectedSourceIds.includes(s.id) : true
+    );
+    const notebookContext = chosenSources
+      .map((s) => `### ${s.title} (${s.type})\n${s.content}`)
+      .join('\n\n')
+      .slice(0, 6000);
+
+    try {
+      const res = await fetch('/api/hermes/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: hermesPrompt.trim(),
+          notebookContext
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setHermesBridgeError(
+          data.error ||
+            'HermesAgent VPS did not respond. Verify HERMES_API_BEARER_KEY in server Secrets.'
+        );
+        return;
+      }
+      setHermesBridgeResult({
+        reply: String(data.reply || ''),
+        model: String(data.model || 'hermes-agent'),
+        latencyMs: Number(data.latencyMs || 0)
+      });
+      onTriggerReward(`Hermes VPS reasoned over ${chosenSources.length} Canopy sources`, 50);
+    } catch {
+      setHermesBridgeError('Network error while contacting /api/hermes/chat.');
+    } finally {
+      setIsAskingHermes(false);
+    }
+  };
+
+  const handlePushHermesToNotebookLm = async () => {
+    if (!hermesBridgeResult) return;
+    audioEngine.playClick();
+    setHermesBridgeError(null);
+    try {
+      const res = await fetch('/api/notebooklm/sources', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: `Canopy × Hermes VPS (${hermesBridgeResult.model})`,
+          kind: 'markdown',
+          content: hermesBridgeResult.reply
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setHermesBridgeError(data.error || 'Could not push synthesis into Gemini NotebookLM.');
+        return;
+      }
+      setHermesBridgeNotice('Synced to Gemini NotebookLM');
+      onTriggerReward('Pushed Hermes VPS synthesis into Gemini NotebookLM', 40);
+      setTimeout(() => setHermesBridgeNotice(null), 2600);
+    } catch {
+      setHermesBridgeError('Network error syncing into /api/notebooklm/sources.');
     }
   };
 
@@ -439,57 +539,78 @@ export const CanopyNotebookChapter: React.FC<CanopyNotebookChapterProps> = ({
     onTriggerReward('Exported open-notebook-boilerplate Compose stack', 35);
   };
 
+  const tabBar = (
+    <div className="flex flex-wrap items-center gap-1 bg-[#030d12]/90 border border-cyan-500/25 p-1">
+      {[
+        { id: 'notebooklm' as const, label: 'NotebookLM · MCP', icon: Terminal },
+        { id: 'studio' as const, label: 'Open-Notebook', icon: BookMarked },
+        { id: 'documents' as const, label: 'Document Analyzer', icon: FileUp },
+        { id: 'semantic' as const, label: 'Semantic Search', icon: Cpu },
+        { id: 'boilerplate' as const, label: 'Boilerplate Stack', icon: Server }
+      ].map((t) => {
+        const Icon = t.icon;
+        const active = studioTab === t.id;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => {
+              audioEngine.playClick();
+              setStudioTab(t.id);
+            }}
+            className={`px-3 py-2 min-h-[38px] text-xs font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              active
+                ? 'bg-cyan-400 text-[#01070a] font-semibold'
+                : 'text-slate-300 hover:text-cyan-200'
+            }`}
+          >
+            <Icon className="w-3.5 h-3.5" />
+            <span>{t.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
     <section
-      id="chapter-brains"
-      data-chapter="brains"
+      id={compactHeader ? undefined : 'stratum-notebooks'}
+      data-stratum={compactHeader ? undefined : 'notebooks'}
       aria-labelledby="heading-brains"
-      className="relative w-full bg-[#020a0e] border-b border-cyan-500/20 py-16 lg:py-20"
+      className={
+        compactHeader
+          ? 'relative w-full bg-[#020a0e] py-6 sm:py-8'
+          : 'relative w-full bg-[#020a0e]/92 border-b border-cyan-500/20 py-14 lg:py-18'
+      }
     >
-      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        {/* Full-Bleed Pinned Parallax Banner */}
-        <ParallaxStratumBanner
-          headingId="heading-brains"
-          imageSrc={sceneCanopyImg}
-          imageAlt="Dynamic Twin Brains holographic hemispheres connected by golden conduits"
-          elevation="Elevation +2800m"
-          stratumName="Cognitive Canopy · Dynamic Twin Brains"
-          repoTag="open-notebook · Document Analysis · gemini-embedding-2"
-          title="02. Twin Brains Research, Document & Semantic Canopy"
-          description="Balance inference between Sovereign Private and Cloud Scale hemispheres, analyze PDFs and Office decks with Gemini, rank knowledge with vector embeddings, and export self-hosted Open-Notebook stacks."
-          accentClass="text-purple-300"
-          actions={
-            <div className="flex flex-wrap items-center gap-1 bg-[#030d12]/90 border border-cyan-500/25 p-1">
-              {[
-                { id: 'studio' as const, label: 'Notebook Studio', icon: BookMarked },
-                { id: 'documents' as const, label: 'Document Analyzer', icon: FileUp },
-                { id: 'semantic' as const, label: 'Semantic Search', icon: Cpu },
-                { id: 'boilerplate' as const, label: 'Boilerplate Stack', icon: Server }
-              ].map((t) => {
-                const Icon = t.icon;
-                const active = studioTab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => {
-                      audioEngine.playClick();
-                      setStudioTab(t.id);
-                    }}
-                    className={`px-3 py-2 min-h-[38px] text-xs font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                      active
-                        ? 'bg-cyan-400 text-[#01070a] font-semibold'
-                        : 'text-slate-300 hover:text-cyan-200'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{t.label}</span>
-                  </button>
-                );
-              })}
+      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        {compactHeader ? (
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-cyan-500/20">
+            <div className="space-y-1">
+              <div className="text-xs font-mono text-cyan-300">
+                Cognitive Canopy · Open-Notebook &amp; Gemini NotebookLM
+              </div>
+              <h1 id="heading-brains" className="font-heraldic text-2xl sm:text-3xl text-[#f3dfb5] leading-tight">
+                Notebooks Studio
+              </h1>
             </div>
-          }
-        />
+            {tabBar}
+          </div>
+        ) : (
+          <ParallaxStratumBanner
+            headingId="heading-brains"
+            imageSrc={sceneCanopyImg}
+            imageAlt="Dynamic Twin Brains holographic hemispheres connected by golden conduits"
+            elevation="Elevation +2800m"
+            stratumName="Cognitive Canopy · Dynamic Twin Brains"
+            repoTag="notebooklm-py · notebooklm-mcp-cli · open-notebook · gemini-embedding-2"
+            title="01. Notebooks Studio & Twin Brains Canopy"
+            description="Operate multi-notebook Google Tenant workspaces via notebooklm-py and MCP tools, query your live HermesAgent VPS grounded in Open-Notebook sources, analyze documents, and balance Sovereign vs Cloud inference."
+            accentClass="text-purple-300"
+            actions={tabBar}
+            onFocusMode={onFocusMode}
+          />
+        )}
 
         {/* Interactive Dynamic Twin Brains Routing Bar */}
         <div className="border border-purple-400/25 bg-[#041016] p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -519,6 +640,11 @@ export const CanopyNotebookChapter: React.FC<CanopyNotebookChapterProps> = ({
             <span className="text-[11px] font-mono text-cyan-300 shrink-0">Cloud</span>
           </div>
         </div>
+
+        {/* ==================== TAB 0: GOOGLE TENANT NOTEBOOKLM-PY & MCP-CLI ==================== */}
+        {studioTab === 'notebooklm' && (
+          <NotebookLmTenantStudio onTriggerReward={onTriggerReward} />
+        )}
 
         {/* ==================== TAB 1: OPEN-NOTEBOOK RESEARCH & SYNTHESIS STUDIO ==================== */}
         {studioTab === 'studio' && activeNotebook && (
@@ -695,6 +821,94 @@ export const CanopyNotebookChapter: React.FC<CanopyNotebookChapterProps> = ({
                   <div className="p-3.5 bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200 flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
                     <span>{synthError}</span>
+                  </div>
+                )}
+              </form>
+
+              {/* Grounded Hermes VPS Bridge (Open-Notebook <-> HermesAgent <-> Gemini NotebookLM) */}
+              <form
+                onSubmit={handleAskHermesVps}
+                className="border border-amber-400/25 bg-[#041016] p-5 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-mono text-amber-300">
+                    <Server className="w-4 h-4 shrink-0" />
+                    <span>Ask HermesAgent VPS · Grounded in Selected Sources</span>
+                  </div>
+                  <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                    162.35.107.134/api · {selectedSourceIds.length || activeNotebook.sources.length} Sources Attached
+                  </span>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <input
+                    type="text"
+                    value={hermesPrompt}
+                    onChange={(e) => setHermesPrompt(e.target.value)}
+                    placeholder="Ask your Ubuntu 26.04 HermesAgent VPS to reason over the checked Open-Notebook sources..."
+                    className="flex-1 px-3.5 py-2.5 min-h-[40px] bg-[#01070a] border border-cyan-500/25 text-xs text-cyan-50 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isAskingHermes || !hermesPrompt.trim()}
+                    className="px-4 py-2.5 min-h-[40px] bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#01070a] text-xs font-mono font-semibold flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Server className="w-3.5 h-3.5" />
+                    <span>{isAskingHermes ? 'Querying VPS...' : 'Ask Hermes VPS'}</span>
+                  </button>
+                </div>
+
+                {hermesBridgeError && (
+                  <div className="p-3 bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200 flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <span>{hermesBridgeError}</span>
+                  </div>
+                )}
+
+                {hermesBridgeResult && (
+                  <div className="p-4 bg-[#01070a] border border-emerald-500/35 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+                      <span className="text-emerald-300 font-semibold">
+                        Hermes VPS Reply · {hermesBridgeResult.model}
+                      </span>
+                      <span className="text-slate-400 tabular-nums">{hermesBridgeResult.latencyMs} ms</span>
+                    </div>
+                    <pre className="text-xs sm:text-sm text-slate-100 whitespace-pre-wrap font-sans leading-relaxed max-h-[260px] overflow-y-auto">
+                      {hermesBridgeResult.reply}
+                    </pre>
+                    <div className="pt-2 border-t border-cyan-500/15 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void ingestSourceDirectly(
+                            `Hermes VPS Note · ${hermesBridgeResult.model}`,
+                            'markdown',
+                            hermesBridgeResult.reply
+                          ).then(() => {
+                            setHermesBridgeNotice('Saved into Open-Notebook');
+                            setTimeout(() => setHermesBridgeNotice(null), 2600);
+                          });
+                        }}
+                        className="px-3 py-1.5 min-h-[34px] border border-emerald-500/40 bg-[#041016] hover:bg-emerald-500/15 text-emerald-200 text-[11px] font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      >
+                        <FilePlus2 className="w-3.5 h-3.5" />
+                        <span>Save to Open-Notebook</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handlePushHermesToNotebookLm()}
+                        className="px-3 py-1.5 min-h-[34px] border border-cyan-500/40 bg-[#041016] hover:bg-cyan-500/15 text-cyan-200 text-[11px] font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Push to NotebookLM</span>
+                      </button>
+                      {hermesBridgeNotice && (
+                        <span className="text-[11px] font-mono text-emerald-300 flex items-center gap-1">
+                          <Check className="w-3.5 h-3.5" />
+                          <span>{hermesBridgeNotice}</span>
+                        </span>
+                      )}
+                    </div>
                   </div>
                 )}
               </form>

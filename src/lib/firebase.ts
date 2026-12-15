@@ -319,6 +319,17 @@ export async function loadCloudChatMessages(threadId: string): Promise<CloudChat
   }
 }
 
+export async function deleteCloudChatThread(threadId: string): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const path = `chatThreads/${threadId}`;
+  try {
+    await deleteDoc(doc(db, 'chatThreads', threadId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function saveHermesMemoryToCloud(memoryMd: string, userMd: string): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Sign in with Google to sync Hermes memory.');

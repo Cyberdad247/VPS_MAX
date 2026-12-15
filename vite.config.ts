@@ -14,6 +14,21 @@ export default defineConfig(() => {
         { find: /^three$/, replacement: path.resolve(__dirname, 'node_modules/three/build/three.module.js') },
       ],
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return;
+            if (id.includes('/three/')) return 'vendor-three';
+            if (id.includes('/firebase/') || id.includes('/@firebase/')) return 'vendor-firebase';
+            if (id.includes('/gsap/')) return 'vendor-gsap';
+            if (id.includes('/@google/genai/')) return 'vendor-genai-webrtc';
+            if (id.includes('/lucide-react/')) return 'vendor-icons';
+            return 'vendor-core';
+          },
+        },
+      },
+    },
     server: {
       host: '0.0.0.0',
       port: 3000,

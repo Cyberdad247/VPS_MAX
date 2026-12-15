@@ -206,13 +206,23 @@ export const HUB_REALMS: HubRealm[] = [
 export const NEXUS_ROUTES: NexusServiceRoute[] = [
   {
     id: 'hermes',
-    name: 'HERMES',
-    uri: 'hermes://dashboard',
+    name: 'HERMES VPS',
+    uri: 'http://162.35.107.134/api',
     baseLatencyMs: 8,
     status: 'active',
-    realmId: 'throne',
-    summary: 'Sovereign council command bus, progressive skills registry, and mission telemetry.',
-    target: { kind: 'chapter', chapterId: 'apex' }
+    realmId: 'mempalace',
+    summary: 'Live Ubuntu 26.04 NousResearch HermesAgent OpenAI-compatible proxy bridged into Ouroboros, Open-Notebook, and NotebookLM.',
+    target: { kind: 'chapter', chapterId: 'ouroboros' }
+  },
+  {
+    id: 'notebooklm-mcp',
+    name: 'NOTEBOOKLM MCP',
+    uri: 'mcp://notebooklm/jsonrpc',
+    baseLatencyMs: 11,
+    status: 'active',
+    realmId: 'brains',
+    summary: 'Google Tenant notebooklm-py & notebooklm-mcp-cli JSON-RPC 2.0 server, CLI workbench, and Studio WAV synthesizer.',
+    target: { kind: 'chapter', chapterId: 'brains' }
   },
   {
     id: 'open-notebook',
@@ -221,28 +231,28 @@ export const NEXUS_ROUTES: NexusServiceRoute[] = [
     baseLatencyMs: 12,
     status: 'active',
     realmId: 'brains',
-    summary: 'Self-hosted SurrealDB knowledge canvas with local privacy-first document synthesis.',
+    summary: 'Self-hosted SurrealDB knowledge canvas with grounded Hermes VPS synthesis and document pipelines.',
     target: { kind: 'chapter', chapterId: 'brains' }
   },
   {
-    id: 'notebooklm',
-    name: 'NOTEBOOKLM',
-    uri: 'brain://gemini/ground',
-    baseLatencyMs: 31,
-    status: 'active',
-    realmId: 'brains',
-    summary: 'Grounded Gemini multimodal synthesis, semantic embeddings, and podcast script generation.',
-    target: { kind: 'modal', modal: 'twin_brains' }
-  },
-  {
-    id: 'mempalace',
-    name: 'MEMPALACE',
-    uri: 'vfs://mempalace/root',
+    id: 'godot-bridge',
+    name: 'GODOT BRIDGE',
+    uri: 'ws:///ws/godot',
     baseLatencyMs: 4,
     status: 'active',
-    realmId: 'mempalace',
-    summary: 'Bounded MEMORY.md + USER.md vault synchronized with Firestore and Open Viking VFS roots.',
-    target: { kind: 'chapter', chapterId: 'ouroboros' }
+    realmId: 'throne',
+    summary: 'Server-authoritative real-time WebSocket bridge linking Cyberdad247/godot spatial clients to the World Tree control plane.',
+    target: { kind: 'chapter', chapterId: 'nexus' }
+  },
+  {
+    id: 'multivoice',
+    name: 'MULTIVOICE',
+    uri: 'voice://arthur/router',
+    baseLatencyMs: 16,
+    status: 'active',
+    realmId: 'bifrost',
+    summary: 'Arthur MultiVoice Router orchestrating Gemini 3.8 TTS, dual-host podcasts, 3.5 Transcribe STT, and 4 Live voice.',
+    target: { kind: 'chapter', chapterId: 'nexus' }
   },
   {
     id: 'atlas',

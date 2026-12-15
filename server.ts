@@ -10,6 +10,13 @@ import { createControlPlaneModule } from './server/controlPlane';
 import { createForgeRouter } from './server/forgeRouter';
 import { createMultimodalRouter } from './server/multimodalRouter';
 import { attachLiveVoiceBridge } from './server/liveVoiceBridge';
+import { createNotebookLmRouter } from './server/notebooklmRouter';
+import { createMultivoiceRouter } from './server/multivoiceRouter';
+import { createMcpTimelineRouter } from './server/mcpTimelineRouter';
+import { createGodotWsBridge } from './server/godotWsBridge';
+import { createHermesVpsRouter } from './server/hermesVpsRouter';
+import { createThroneChatRouter } from './server/throneChatRouter';
+import { createMediaForgeRouter } from './server/mediaForgeRouter';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -520,7 +527,7 @@ function broadcastSnapshot(eventType = 'cloud-brain-sync') {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '12mb' }));
   app.use(controlPlane.router);
   app.use(
     createForgeRouter({
@@ -528,7 +535,48 @@ async function startServer() {
       broadcast: () => broadcastSnapshot('cloud-brain-sync')
     })
   );
+  app.use(
+    createNotebookLmRouter({
+      appendProvenance,
+      broadcast: () => broadcastSnapshot('cloud-brain-sync')
+    })
+  );
+  app.use(
+    createMultivoiceRouter({
+      appendProvenance,
+      broadcast: () => broadcastSnapshot('cloud-brain-sync')
+    })
+  );
+  const godotBridge = createGodotWsBridge({ appendProvenance });
+  app.use(godotBridge.router);
+  app.use(
+    createHermesVpsRouter({
+      appendProvenance,
+      broadcast: () => broadcastSnapshot('cloud-brain-sync'),
+      emitGodotEvent: godotBridge.emitEvent
+    })
+  );
+  app.use(
+    createMcpTimelineRouter({
+      appendProvenance,
+      broadcast: () => broadcastSnapshot('cloud-brain-sync')
+    })
+  );
   app.use(createMultimodalRouter());
+  app.use(
+    createThroneChatRouter({
+      appendProvenance,
+      broadcast: () => broadcastSnapshot('cloud-brain-sync'),
+      emitGodotEvent: godotBridge.emitEvent
+    })
+  );
+  app.use(
+    createMediaForgeRouter({
+      appendProvenance,
+      broadcast: () => broadcastSnapshot('cloud-brain-sync'),
+      emitGodotEvent: godotBridge.emitEvent
+    })
+  );
 
   // Health probe
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -771,6 +819,7 @@ async function startServer() {
 
   const httpServer = http.createServer(app);
   attachLiveVoiceBridge(httpServer);
+  godotBridge.attach(httpServer);
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`[CAMELOT-OS vMAX] Full-Stack Sovereign Server listening on http://0.0.0.0:${PORT}`);

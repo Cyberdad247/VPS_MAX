@@ -17,12 +17,14 @@ let cachedDefaultAi: GoogleGenAI | null = null;
 let cachedImageBetaAi: GoogleGenAI | null = null;
 let cachedLiveBetaAi: GoogleGenAI | null = null;
 let cachedGenieBetaAi: GoogleGenAI | null = null;
+let cachedTtsBetaAi: GoogleGenAI | null = null;
 
 function ensureClients(): {
   ai: GoogleGenAI;
   imageBetaAi: GoogleGenAI;
   liveBetaAi: GoogleGenAI;
   genieBetaAi: GoogleGenAI;
+  ttsBetaAi: GoogleGenAI;
 } {
   const apiKey = readApiKey();
   if (
@@ -30,7 +32,8 @@ function ensureClients(): {
     !cachedDefaultAi ||
     !cachedImageBetaAi ||
     !cachedLiveBetaAi ||
-    !cachedGenieBetaAi
+    !cachedGenieBetaAi ||
+    !cachedTtsBetaAi
   ) {
     cachedDefaultKey = apiKey;
     cachedDefaultAi = new GoogleGenAI({
@@ -56,12 +59,18 @@ function ensureClients(): {
       apiVersion: 'v1beta',
       httpOptions: { headers: DEFAULT_HEADERS }
     });
+    cachedTtsBetaAi = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: { headers: DEFAULT_HEADERS }
+    });
   }
   return {
     ai: cachedDefaultAi,
     imageBetaAi: cachedImageBetaAi,
     liveBetaAi: cachedLiveBetaAi,
-    genieBetaAi: cachedGenieBetaAi
+    genieBetaAi: cachedGenieBetaAi,
+    ttsBetaAi: cachedTtsBetaAi
   };
 }
 
@@ -79,6 +88,10 @@ export function getLiveBetaAi(): GoogleGenAI {
 
 export function getGenieBetaAi(): GoogleGenAI {
   return ensureClients().genieBetaAi;
+}
+
+export function getTtsBetaAi(): GoogleGenAI {
+  return ensureClients().ttsBetaAi;
 }
 
 export function formatApiError(err: unknown, paidHint = false): { status: number; message: string } {

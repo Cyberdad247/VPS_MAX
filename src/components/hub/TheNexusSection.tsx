@@ -1,5 +1,5 @@
-import React, { useState, type CSSProperties } from 'react';
-import { ArrowRight } from 'lucide-react';
+import React, { useEffect, useState, type CSSProperties } from 'react';
+import { ArrowRight, Compass, Maximize2, Mic, Server } from 'lucide-react';
 import { useCamelotRuntime } from '../../runtime/CamelotRuntimeContext';
 import type { WorldTreeChapterId } from '../../types/forgeTypes';
 import { audioEngine } from '../../utils/audioEngine';
@@ -12,8 +12,13 @@ import {
   type NexusServiceRoute
 } from './realmHubData';
 import { WorldTreeSigil } from './WorldTreeSigil';
+import { VpsGodotBridgePanel } from './VpsGodotBridgePanel';
+import { MultivoiceRouterPanel } from '../multimodal/MultivoiceRouterPanel';
 
 interface TheNexusSectionProps {
+  compactHeader?: boolean;
+  requestedTab?: 'vps-godot' | 'fabric' | 'voice';
+  onFocusMode?: () => void;
   onOpenChannel: (
     realm: HubRealm,
     routeLabel: string,
@@ -21,6 +26,8 @@ interface TheNexusSectionProps {
     target: HubHandoffTarget
   ) => void;
   onJumpToChapter: (chapterId: WorldTreeChapterId) => void;
+  onOpenLiveVoice: () => void;
+  onTriggerReward: (label: string, xpDelta: number) => void;
 }
 
 const SATELLITE_POSITIONS = [
@@ -31,11 +38,23 @@ const SATELLITE_POSITIONS = [
 ];
 
 export const TheNexusSection: React.FC<TheNexusSectionProps> = ({
+  compactHeader = false,
+  requestedTab,
+  onFocusMode,
   onOpenChannel,
-  onJumpToChapter
+  onJumpToChapter,
+  onOpenLiveVoice,
+  onTriggerReward
 }) => {
   const runtime = useCamelotRuntime();
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
+  const [nexusTab, setNexusTab] = useState<'vps-godot' | 'fabric' | 'voice'>(
+    requestedTab || 'vps-godot'
+  );
+
+  useEffect(() => {
+    if (requestedTab) setNexusTab(requestedTab);
+  }, [requestedTab]);
 
   const selectedRoute: NexusServiceRoute = NEXUS_ROUTES[selectedIndex] || NEXUS_ROUTES[0];
   const selectedRealm = getHubRealmById(selectedRoute.realmId);
@@ -49,32 +68,122 @@ export const TheNexusSection: React.FC<TheNexusSectionProps> = ({
     return `${route.baseLatencyMs} ms`;
   };
 
+  const tabBar = (
+    <div className="flex flex-wrap items-center gap-1 bg-[#030d12]/90 border border-cyan-500/25 p-1">
+      {[
+        { id: 'vps-godot' as const, label: 'VPS & Godot Bridge', icon: Server },
+        { id: 'fabric' as const, label: 'Orbital Fabric', icon: Compass },
+        { id: 'voice' as const, label: 'MultiVoice Router', icon: Mic }
+      ].map((t) => {
+        const Icon = t.icon;
+        const active = nexusTab === t.id;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => {
+              audioEngine.playClick();
+              setNexusTab(t.id);
+            }}
+            className={`px-3.5 py-2 min-h-[38px] text-xs font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              active
+                ? 'bg-cyan-400 text-[#01070a] font-semibold'
+                : 'text-slate-300 hover:text-cyan-200'
+            }`}
+          >
+            <Icon className="w-3.5 h-3.5" />
+            <span>{t.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
     <section
-      id="chapter-nexus"
-      data-chapter="nexus"
+      id={compactHeader ? undefined : 'stratum-nexus'}
+      data-stratum={compactHeader ? undefined : 'nexus'}
       aria-labelledby="nexus-heading"
-      className="relative w-full border-t border-cyan-500/20 py-20 sm:py-24 lg:py-28 bg-[radial-gradient(circle_at_50%_58%,rgba(26,113,133,0.16),transparent_36%),linear-gradient(#020508,#061017)]"
+      className={
+        compactHeader
+          ? 'relative w-full py-6 sm:py-8 bg-[radial-gradient(circle_at_50%_20%,rgba(26,113,133,0.14),transparent_42%),linear-gradient(#020508,#061017)]'
+          : 'relative w-full overflow-hidden py-16 sm:py-20 bg-[radial-gradient(circle_at_50%_26%,rgba(26,113,133,0.18),transparent_44%),linear-gradient(#020508,#061017)]'
+      }
     >
-      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
-        {/* Centered Editorial Header */}
-        <div className="text-center max-w-2xl mx-auto space-y-4">
-          <p className="font-mono text-[11px] tracking-[0.3em] text-[#6fe0f3]">
-            UNIFIED CONTROL PLANE
-          </p>
-          <h2
-            id="nexus-heading"
-            className="font-heraldic text-4xl sm:text-5xl lg:text-6xl font-normal text-[#f2dfb9] tracking-tight leading-none"
-          >
-            The Nexus
-          </h2>
-          <p className="text-sm sm:text-base text-[#99afb4] leading-relaxed">
-            Observe the entire Camelot fabric, choose a destination, and preserve one identity and
-            memory state across every World Tree stratum.
-          </p>
+      {!compactHeader && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="cinema-scan-edge z-20" />
+          <div className="cinema-aurora-veil absolute inset-0 opacity-55" />
+          <div className="cinema-godray absolute -inset-y-16 left-[20%] w-[42%] blur-3xl opacity-75" />
+          <div className="parallax-orbit-ring w-[620px] h-[620px] left-1/2 top-[120px] -translate-x-1/2 opacity-42" />
+          <div className="parallax-orbit-ring parallax-orbit-ring-gold w-[440px] h-[440px] left-1/2 top-[150px] -translate-x-1/2 opacity-36" />
         </div>
+      )}
+
+      <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        {compactHeader ? (
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-cyan-500/20">
+            <div className="space-y-1">
+              <div className="text-xs font-mono text-[#6fe0f3]">
+                Unified Control Plane · Ubuntu VPS, Godot /ws/godot &amp; MultiVoice
+              </div>
+              <h1 id="nexus-heading" className="font-heraldic text-2xl sm:text-3xl text-[#f2dfb9] leading-tight">
+                The Nexus
+              </h1>
+            </div>
+            {tabBar}
+          </div>
+        ) : (
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-6 border-b border-cyan-500/20">
+            <div className="space-y-2.5 max-w-2xl">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-300">
+                <span className="text-[#6fe0f3]">Core Elevation</span>
+                <span aria-hidden="true">·</span>
+                <span className="text-amber-300">Unified Control Plane</span>
+                <span aria-hidden="true">·</span>
+                <span className="text-purple-300">Ubuntu VPS · /ws/godot · MultiVoice</span>
+              </div>
+              <h2
+                id="nexus-heading"
+                className="font-heraldic text-3xl sm:text-4xl lg:text-5xl font-normal text-[#f2dfb9] tracking-tight leading-tight text-balance"
+              >
+                04. The Nexus Core
+              </h2>
+              <p className="text-sm sm:text-base text-[#99afb4] leading-relaxed">
+                Monitor your Ubuntu 26.04 HermesAgent gateway, stream real-time Godot 4 spatial telemetry over{' '}
+                <code className="font-mono text-cyan-300 text-xs">/ws/godot</code>, inspect orbital routes, and orchestrate MultiVoice synthesis.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              {tabBar}
+              {onFocusMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioEngine.playClick();
+                    onFocusMode();
+                  }}
+                  className="px-4 py-2 min-h-[40px] bg-[#f2bd62] hover:bg-[#f7cd81] text-[#01070a] font-mono text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span>Focus Mode</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {nexusTab === 'vps-godot' && <VpsGodotBridgePanel onTriggerReward={onTriggerReward} />}
+
+        {nexusTab === 'voice' && (
+          <MultivoiceRouterPanel
+            onOpenLiveVoice={onOpenLiveVoice}
+            onTriggerReward={onTriggerReward}
+          />
+        )}
 
         {/* 3-Column Orbital Routing Layout */}
+        {nexusTab === 'fabric' && (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(300px,1fr)_minmax(300px,1.05fr)_minmax(270px,0.85fr)] gap-8 lg:gap-10 items-center">
           {/* Left: Live Service Routes Table */}
           <div className="border border-[#164753] bg-[#01080c]/85">
@@ -239,6 +348,7 @@ export const TheNexusSection: React.FC<TheNexusSectionProps> = ({
             </button>
           </div>
         </div>
+        )}
       </div>
     </section>
   );

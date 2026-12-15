@@ -12,6 +12,7 @@ import {
   Play,
   RotateCcw,
   Save,
+  Scissors,
   SkipBack,
   SkipForward,
   Video
@@ -28,11 +29,16 @@ import {
   GenieWorldPortal,
   OmniVideoAnimator
 } from '../multimodal/RootsCreativeFoundry';
+import {
+  FfmpegSkillWorkbench,
+  type FfmpegArtifactRecord
+} from '../media/FfmpegSkillWorkbench';
 import { ParallaxStratumBanner } from './ParallaxStratumBanner';
 
 interface RootsHyperFramesChapterProps {
   scenes: HyperFrameScene[];
   ramPercent: number;
+  compactHeader?: boolean;
   onStateUpdated: (next: ForgeStateSnapshot) => void;
   onTriggerReward: (label: string, xpDelta: number) => void;
 }
@@ -54,10 +60,13 @@ const VFS_CHANNELS = [
 export const RootsHyperFramesChapter: React.FC<RootsHyperFramesChapterProps> = ({
   scenes,
   ramPercent,
+  compactHeader = false,
   onStateUpdated,
   onTriggerReward
 }) => {
-  const [foundryMode, setFoundryMode] = useState<'hyperframes' | 'svg' | 'video' | 'genie'>('hyperframes');
+  const [foundryMode, setFoundryMode] = useState<'hyperframes' | 'ffmpeg' | 'svg' | 'video' | 'genie'>(
+    'hyperframes'
+  );
   const [activeVfsPath, setActiveVfsPath] = useState<string>(VFS_CHANNELS[0].path);
 
   const [selectedSceneId, setSelectedSceneId] = useState<string>(scenes[0]?.id || '');
@@ -74,6 +83,11 @@ export const RootsHyperFramesChapter: React.FC<RootsHyperFramesChapterProps> = (
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [copiedSpec, setCopiedSpec] = useState<boolean>(false);
+  const [isCompilingMp4, setIsCompilingMp4] = useState<boolean>(false);
+  const [compileProgressPct, setCompileProgressPct] = useState<number>(0);
+  const [compileError, setCompileError] = useState<string | null>(null);
+  const [compiledArtifact, setCompiledArtifact] = useState<FfmpegArtifactRecord | null>(null);
+  const [ffmpegSeedArtifactId, setFfmpegSeedArtifactId] = useState<string | null>(null);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -254,60 +268,227 @@ export const RootsHyperFramesChapter: React.FC<RootsHyperFramesChapterProps> = (
     onTriggerReward(`Exported ${activeScene?.id || 'scene'}.frame.md`, 45);
   };
 
+  const handleCompileMp4 = async () => {
+    if (isCompilingMp4) return;
+    if (typeof window === 'undefined' || typeof MediaRecorder === 'undefined') {
+      setCompileError('MediaRecorder canvas capture is unavailable in this browser.');
+      return;
+    }
+
+    audioEngine.playClick();
+    setIsPlaying(false);
+    setIsCompilingMp4(true);
+    setCompileError(null);
+    setCompileProgressPct(5);
+
+    const width = 1280;
+    const height = 720;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      setIsCompilingMp4(false);
+      setCompileError('Could not initialize 2D canvas context.');
+      return;
+    }
+
+    const totalClipFrames = Math.min(150, Math.max(60, Math.round(durationFrames * 0.5)));
+    const stream = canvas.captureStream(30);
+    const mimeCandidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    const supportedMime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || 'video/webm';
+    const chunks: BlobPart[] = [];
+    const recorder = new MediaRecorder(stream, { mimeType: supportedMime, videoBitsPerSecond: 3_000_000 });
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    };
+
+    const drawHyperFrame = (frameIdx: number) => {
+      const p = frameIdx / Math.max(1, totalClipFrames);
+      const eased = ease === 'none' ? p : 1 - Math.pow(1 - p, 3);
+
+      ctx.fillStyle = '#01070a';
+      ctx.fillRect(0, 0, width, height);
+
+      // Perspective grid plane
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.16)';
+      ctx.lineWidth = 1;
+      const offsetY = (1 - eased) * 28;
+      for (let x = 0; x <= width; x += 64) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+      }
+      for (let y = -64; y <= height + 64; y += 64) {
+        ctx.beginPath();
+        ctx.moveTo(0, y + offsetY);
+        ctx.lineTo(width, y + offsetY);
+        ctx.stroke();
+      }
+
+      // Luminous Bifrost wave
+      ctx.save();
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(80, 580);
+      ctx.bezierCurveTo(340, 580, 420, 240, 680, 330);
+      ctx.bezierCurveTo(860, 390, 920, 360, 1190 * Math.max(0.15, eased), 360);
+      ctx.stroke();
+      ctx.restore();
+
+      // Kinetic Orbital Ring
+      ctx.save();
+      ctx.translate(1020, 360);
+      ctx.rotate(-0.7 + eased * 4.1);
+      ctx.strokeStyle = '#f5c542';
+      ctx.lineWidth = 5;
+      ctx.setLineDash([420 * eased + 20, 520]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 164, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Header metadata
+      ctx.fillStyle = '#f2bd62';
+      ctx.font = '600 22px monospace';
+      ctx.fillText(activeScene?.title || 'HyperFrames Composition', 72, 74);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '500 20px monospace';
+      ctx.fillText(`30 FPS · ${ease} · Frame ${String(frameIdx).padStart(3, '0')}/${totalClipFrames}`, 72, 655);
+
+      // Kinetic Headline & Subtitle
+      ctx.globalAlpha = Math.min(1, eased * 1.35);
+      ctx.fillStyle = '#fef3c7';
+      ctx.font = '700 54px Georgia, serif';
+      ctx.fillText(headline.slice(0, 38), 72, 340 + (1 - eased) * 28);
+      ctx.fillStyle = '#a5f3fc';
+      ctx.font = '400 26px sans-serif';
+      ctx.fillText(subtitle.slice(0, 72), 72, 395 + (1 - eased) * 18);
+      ctx.globalAlpha = 1;
+    };
+
+    try {
+      const donePromise = new Promise<Blob>((resolve) => {
+        recorder.onstop = () => resolve(new Blob(chunks, { type: supportedMime }));
+      });
+      recorder.start();
+
+      for (let f = 0; f <= totalClipFrames; f++) {
+        drawHyperFrame(f);
+        if (f % 10 === 0) {
+          setCompileProgressPct(Math.min(72, Math.round((f / totalClipFrames) * 70)));
+        }
+        await new Promise((r) => window.setTimeout(r, 24));
+      }
+      recorder.stop();
+      const webmBlob = await donePromise;
+      setCompileProgressPct(82);
+
+      const webmBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to encode WebM buffer.'));
+        reader.readAsDataURL(webmBlob);
+      });
+
+      const res = await fetch('/api/media/ffmpeg/render-hyperframes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sceneId: activeScene?.id || 'hyperframes-scene',
+          title: activeScene?.title || headline,
+          fps: 30,
+          ease,
+          durationFrames: totalClipFrames,
+          webmBase64
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.artifact) {
+        throw new Error(data.error || 'Server FFmpeg MP4 compile failed.');
+      }
+
+      setCompileProgressPct(100);
+      setCompiledArtifact(data.artifact as FfmpegArtifactRecord);
+      onTriggerReward(`Compiled HyperFrames MP4 "${activeScene?.title || 'Scene'}"`, 60);
+    } catch (err) {
+      setCompileError(err instanceof Error ? err.message : 'MP4 compilation failed.');
+    } finally {
+      setIsCompilingMp4(false);
+    }
+  };
+
   const selectedVfs = VFS_CHANNELS.find((c) => c.path === activeVfsPath) || VFS_CHANNELS[0];
+
+  const modeBar = (
+    <div className="flex flex-wrap items-center gap-1 bg-[#030d12]/90 border border-cyan-500/25 p-1">
+      {[
+        { id: 'hyperframes' as const, label: 'HyperFrames 30fps', icon: Film },
+        { id: 'ffmpeg' as const, label: 'FFmpeg Skill', icon: Scissors },
+        { id: 'svg' as const, label: 'Editable SVG Layers', icon: Layers },
+        { id: 'video' as const, label: 'Omni 1.2 Video', icon: Video },
+        { id: 'genie' as const, label: 'Genie 4 World', icon: Gamepad2 }
+      ].map((mode) => {
+        const Icon = mode.icon;
+        const active = foundryMode === mode.id;
+        return (
+          <button
+            key={mode.id}
+            type="button"
+            onClick={() => {
+              audioEngine.playClick();
+              setIsPlaying(false);
+              setFoundryMode(mode.id);
+            }}
+            className={`px-3 py-2 min-h-[38px] text-xs font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              active
+                ? 'bg-emerald-500 text-[#01070a] font-semibold'
+                : 'text-slate-300 hover:text-emerald-200'
+            }`}
+          >
+            <Icon className="w-3.5 h-3.5" />
+            <span>{mode.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
 
   return (
     <section
       id="chapter-rivers"
       data-chapter="rivers"
       aria-labelledby="heading-rivers"
-      className="relative w-full bg-[#020a0e] border-b border-cyan-500/20 py-16 lg:py-20"
+      className={
+        compactHeader
+          ? 'relative w-full'
+          : 'relative w-full bg-[#020a0e] border-b border-cyan-500/20 py-16 lg:py-20'
+      }
     >
-      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        {/* Full-Bleed Pinned Parallax Banner */}
-        <ParallaxStratumBanner
-          headingId="heading-rivers"
-          imageSrc={sceneRootsImg}
-          imageAlt="Open Viking VFS roots with bioluminescent cyan data rivers and longships"
-          elevation="Elevation +0000m"
-          stratumName="Ancient Roots · Open Viking VFS Rivers"
-          repoTag="hyperframes · Editable SVG · Omni 1.2 Video · Genie 4 Worlds"
-          title="04. Open Viking VFS & Generative Creative Foundry"
-          description="Explore bare-metal VFS root channels and switch seamlessly between deterministic 30fps HyperFrames motion, editable SVG layers, Omni 1.2 image-to-video, and Genie 4 real-time playable worlds."
-          accentClass="text-cyan-300"
-          actions={
-            <div className="flex flex-wrap items-center gap-1 bg-[#030d12]/90 border border-cyan-500/25 p-1">
-              {[
-                { id: 'hyperframes' as const, label: 'HyperFrames 30fps', icon: Film },
-                { id: 'svg' as const, label: 'Editable SVG Layers', icon: Layers },
-                { id: 'video' as const, label: 'Omni 1.2 Video', icon: Video },
-                { id: 'genie' as const, label: 'Genie 4 World', icon: Gamepad2 }
-              ].map((mode) => {
-                const Icon = mode.icon;
-                const active = foundryMode === mode.id;
-                return (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    onClick={() => {
-                      audioEngine.playClick();
-                      setIsPlaying(false);
-                      setFoundryMode(mode.id);
-                    }}
-                    className={`px-3 py-2 min-h-[38px] text-xs font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                      active
-                        ? 'bg-emerald-500 text-[#01070a] font-semibold'
-                        : 'text-slate-300 hover:text-emerald-200'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{mode.label}</span>
-                  </button>
-                );
-              })}
+      <div className={compactHeader ? 'space-y-6' : 'max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8'}>
+        {compactHeader ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs font-mono text-cyan-300">
+              Open Viking VFS · 30fps HyperFrames, Editable SVG, Omni 1.2 Video &amp; Genie 4
             </div>
-          }
-        />
+            {modeBar}
+          </div>
+        ) : (
+          <ParallaxStratumBanner
+            headingId="heading-rivers"
+            imageSrc={sceneRootsImg}
+            imageAlt="Open Viking VFS roots with bioluminescent cyan data rivers and longships"
+            elevation="Elevation +0000m"
+            stratumName="Ancient Roots · Open Viking VFS Rivers"
+            repoTag="hyperframes · Editable SVG · Omni 1.2 Video · Genie 4 Worlds"
+            title="04. Open Viking VFS & Generative Creative Foundry"
+            description="Explore bare-metal VFS root channels and switch seamlessly between deterministic 30fps HyperFrames motion, editable SVG layers, Omni 1.2 image-to-video, and Genie 4 real-time playable worlds."
+            accentClass="text-cyan-300"
+            actions={modeBar}
+          />
+        )}
 
         {/* Open Viking VFS Root Mount Bar */}
         <div className="border border-cyan-500/20 bg-[#041016] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -495,12 +676,65 @@ export const RootsHyperFramesChapter: React.FC<RootsHyperFramesChapterProps> = (
                       >
                         <SkipForward className="w-3.5 h-3.5" />
                       </button>
+                      <button
+                        type="button"
+                        disabled={isCompilingMp4}
+                        onClick={() => void handleCompileMp4()}
+                        className="px-3.5 py-2 min-h-[38px] border border-amber-400/55 bg-[#08161d] hover:bg-[#f2bd62] hover:text-[#01070a] disabled:opacity-55 text-amber-200 text-xs font-mono font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                      >
+                        <Film className="w-3.5 h-3.5" />
+                        <span>{isCompilingMp4 ? `Rendering MP4 (${compileProgressPct}%)` : 'Compile MP4'}</span>
+                      </button>
                     </div>
 
                     <div className="text-xs font-mono text-cyan-300 tabular-nums">
                       Seek {String(currentFrame).padStart(3, '0')}f · {(currentFrame / Math.max(1, durationFrames)).toFixed(3)}
                     </div>
                   </div>
+
+                  {compileError && (
+                    <div className="px-3 py-2 border border-rose-500/40 bg-rose-950/35 text-xs font-mono text-rose-200">
+                      {compileError}
+                    </div>
+                  )}
+
+                  {compiledArtifact && (
+                    <div className="border border-emerald-500/40 bg-[#021216] p-3.5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-mono text-emerald-200">
+                          MP4 Compiled &amp; Verified · {Math.round(compiledArtifact.bytes / 1024)} KB ·{' '}
+                          {compiledArtifact.probe?.durationSec ?? 0}s @ {compiledArtifact.probe?.fps ?? 30}fps
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={compiledArtifact.url}
+                            download={compiledArtifact.filename}
+                            className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-[#01070a] text-xs font-mono font-semibold inline-flex items-center gap-1.5"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Download MP4</span>
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFfmpegSeedArtifactId(compiledArtifact.id);
+                              setFoundryMode('ffmpeg');
+                            }}
+                            className="px-3 py-1.5 border border-cyan-400/50 bg-[#01070a] hover:border-cyan-300 text-xs font-mono text-cyan-200 inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Scissors className="w-3.5 h-3.5" />
+                            <span>Open in FFmpeg Skill</span>
+                          </button>
+                        </div>
+                      </div>
+                      <video
+                        src={compiledArtifact.url}
+                        controls
+                        playsInline
+                        className="w-full aspect-video border border-cyan-500/20 bg-[#01070a]"
+                      />
+                    </div>
+                  )}
 
                   <input
                     type="range"
@@ -656,13 +890,21 @@ export const RootsHyperFramesChapter: React.FC<RootsHyperFramesChapterProps> = (
           </div>
         )}
 
-        {/* ==================== MODE 2: EDITABLE SVG LAYERS STUDIO ==================== */}
+        {/* ==================== MODE 2: FFMPEG SKILL PIPELINE ==================== */}
+        {foundryMode === 'ffmpeg' && (
+          <FfmpegSkillWorkbench
+            initialArtifactId={ffmpegSeedArtifactId}
+            onTriggerReward={onTriggerReward}
+          />
+        )}
+
+        {/* ==================== MODE 3: EDITABLE SVG LAYERS STUDIO ==================== */}
         {foundryMode === 'svg' && <EditableSvgStudio onTriggerReward={onTriggerReward} />}
 
-        {/* ==================== MODE 3: OMNI 1.2 IMAGE-TO-VIDEO ANIMATOR ==================== */}
+        {/* ==================== MODE 4: OMNI 1.2 IMAGE-TO-VIDEO ANIMATOR ==================== */}
         {foundryMode === 'video' && <OmniVideoAnimator onTriggerReward={onTriggerReward} />}
 
-        {/* ==================== MODE 4: GENIE 4 PLAYABLE WORLDS PORTAL ==================== */}
+        {/* ==================== MODE 5: GENIE 4 PLAYABLE WORLDS PORTAL ==================== */}
         {foundryMode === 'genie' && <GenieWorldPortal onTriggerReward={onTriggerReward} />}
       </div>
     </section>

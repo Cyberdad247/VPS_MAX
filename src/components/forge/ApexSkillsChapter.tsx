@@ -33,6 +33,7 @@ import { ParallaxStratumBanner } from './ParallaxStratumBanner';
 
 interface ApexSkillsChapterProps {
   skills: SkillRecord[];
+  compactHeader?: boolean;
   onStateUpdated: (next: ForgeStateSnapshot) => void;
   onTriggerReward: (label: string, xpDelta: number) => void;
 }
@@ -113,6 +114,7 @@ const MEMCASTLE_STACK: Array<{
 
 export const ApexSkillsChapter: React.FC<ApexSkillsChapterProps> = ({
   skills,
+  compactHeader = false,
   onStateUpdated,
   onTriggerReward
 }) => {
@@ -406,62 +408,76 @@ export const ApexSkillsChapter: React.FC<ApexSkillsChapterProps> = ({
     MEMCASTLE_STACK.find((l) => l.layer === selectedLayer) || MEMCASTLE_STACK[1];
   const bifrost = runtime.controlPlane?.bifrost;
 
+  const modeBar = (
+    <div className="flex flex-wrap items-center gap-1 bg-[#030d12]/90 border border-cyan-500/25 p-1">
+      {[
+        { id: 'skills' as const, label: 'Skills Registry', icon: Terminal },
+        { id: 'research' as const, label: 'Search & Research', icon: Globe },
+        { id: 'architecture' as const, label: 'L0–L7 & Bifrost', icon: Layers }
+      ].map((t) => {
+        const Icon = t.icon;
+        const active = apexMode === t.id;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => {
+              audioEngine.playClick();
+              setApexMode(t.id);
+            }}
+            className={`px-3.5 py-2 min-h-[38px] text-xs font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              active
+                ? 'bg-amber-400 text-[#01070a] font-semibold'
+                : 'text-slate-300 hover:text-amber-200'
+            }`}
+          >
+            <Icon className="w-3.5 h-3.5" />
+            <span>{t.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
     <section
       id="chapter-apex"
       data-chapter="apex"
       aria-labelledby="heading-apex"
-      className="relative w-full bg-[#01070a] border-b border-cyan-500/20 py-16 lg:py-20"
+      className={
+        compactHeader
+          ? 'relative w-full'
+          : 'relative w-full bg-[#01070a] border-b border-cyan-500/20 py-16 lg:py-20'
+      }
     >
-      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        {/* Full-Bleed Pinned Parallax Chapter Banner */}
-        <ParallaxStratumBanner
-          headingId="heading-apex"
-          imageSrc={sceneApexImg}
-          imageAlt="Memcastle Council of Mages and Bifrost prismatic gateway"
-          elevation="Elevation +4500m"
-          stratumName="Apex Memcastle · Council of Mages"
-          repoTag="openai/skills · Search Grounding · Deep Research"
-          title="01. Memcastle Skills Registry & Grounded Research"
-          description={
-            <>
-              Execute progressive-disclosure <code className="font-mono text-amber-300 text-xs">SKILL.md</code>{' '}
-              packages, verify real-time facts with Google Search Grounding and Deep Research, and govern the 5-Gate
-              Heimdall Bifrost.
-            </>
-          }
-          accentClass="text-amber-300"
-          actions={
-            <div className="flex flex-wrap items-center gap-1 bg-[#030d12]/90 border border-cyan-500/25 p-1">
-              {[
-                { id: 'skills' as const, label: 'Skills Registry', icon: Terminal },
-                { id: 'research' as const, label: 'Search & Research', icon: Globe },
-                { id: 'architecture' as const, label: 'L0–L7 & Bifrost', icon: Layers }
-              ].map((t) => {
-                const Icon = t.icon;
-                const active = apexMode === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => {
-                      audioEngine.playClick();
-                      setApexMode(t.id);
-                    }}
-                    className={`px-3.5 py-2 min-h-[38px] text-xs font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                      active
-                        ? 'bg-amber-400 text-[#01070a] font-semibold'
-                        : 'text-slate-300 hover:text-amber-200'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{t.label}</span>
-                  </button>
-                );
-              })}
+      <div className={compactHeader ? 'space-y-6' : 'max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8'}>
+        {compactHeader ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs font-mono text-amber-300">
+              Apex Memcastle · Progressive SKILL.md Registry, Deep Research &amp; L0–L7 Stack
             </div>
-          }
-        />
+            {modeBar}
+          </div>
+        ) : (
+          <ParallaxStratumBanner
+            headingId="heading-apex"
+            imageSrc={sceneApexImg}
+            imageAlt="Memcastle Council of Mages and Bifrost prismatic gateway"
+            elevation="Elevation +4500m"
+            stratumName="Apex Memcastle · Council of Mages"
+            repoTag="openai/skills · Search Grounding · Deep Research"
+            title="01. Memcastle Skills Registry & Grounded Research"
+            description={
+              <>
+                Execute progressive-disclosure <code className="font-mono text-amber-300 text-xs">SKILL.md</code>{' '}
+                packages, verify real-time facts with Google Search Grounding and Deep Research, and govern the 5-Gate
+                Heimdall Bifrost.
+              </>
+            }
+            accentClass="text-amber-300"
+            actions={modeBar}
+          />
+        )}
 
         {/* ==================== MODE 1: PROGRESSIVE SKILLS REGISTRY ==================== */}
         {apexMode === 'skills' && (

@@ -198,6 +198,66 @@ function createInitialForgeState(): ForgeStateSnapshot {
         createdBy: 'system',
         runCount: 3,
         updatedAt: now
+      },
+      {
+        id: 'skill-ffmpeg-pipeline',
+        name: 'ffmpeg-skill-pipeline',
+        description:
+          'Probe -> Plan (--dry-run) -> Execute -> Verify local media pipelines using /usr/bin/ffmpeg and ffprobe with 3x2 contact-sheet visual verification.',
+        license: 'MIT',
+        category: 'motion',
+        instructionsMarkdown: `# FFmpeg Skill Pipeline (Probe -> Edit -> Check -> Verify)\n\n## Workflow\n1. Measure source streams cleanly with \`ffprobe -print_format json -show_format -show_streams\`.\n2. Preview exact \`ffmpeg\` arguments in dry-run mode before writing artifacts.\n3. Verify output MP4 specs with \`ffprobe\` and emit a 3x2 contact sheet for visual QA.`,
+        constraints: [
+          'Never use shell string concatenation; pass strictly validated argument arrays via execFile.',
+          'Always probe before and verify after transcode, trim, speed, or loudness normalization.'
+        ],
+        scripts: [
+          {
+            name: 'scripts/probe_verify.py',
+            language: 'python',
+            summary: 'Runs ffprobe JSON inspection and extracts a 3x2 visual contact sheet.',
+            snippet: `ffprobe -v quiet -print_format json -show_format -show_streams input.mp4\nffmpeg -y -i input.mp4 -vf "fps=1,scale=320:-2,tile=3x2" -frames:v 1 contact_sheet.png`
+          }
+        ],
+        references: [
+          {
+            path: 'references/loudnorm-lufs14.md',
+            summary: 'Broadcast EBU R128 -14 LUFS loudness normalization & H.264 yuv420p flags.'
+          }
+        ],
+        createdBy: 'system',
+        runCount: 4,
+        updatedAt: now
+      },
+      {
+        id: 'skill-magnitude-vision',
+        name: 'magnitude-vision-agent',
+        description:
+          'Vision-first browser agent performing live agent.act navigation macros, Zod-structured DOM/UI Extract, and multimodal Verify assertions.',
+        license: 'Apache-2.0',
+        category: 'orchestration',
+        instructionsMarkdown: `# Magnitude Vision Agent (Act · Extract · Verify)\n\n## Workflow\n1. Execute real \`agent.act\` interactions across World Tree strata and Throne Room controls.\n2. Run \`agent.extract\` to capture structured layout, touch-target, and media readiness state.\n3. Verify layout invariants via Gemini multimodal inspection and emit pass/fail proof.`,
+        constraints: [
+          'Verify real rendered bounding boxes, touch targets >= 40px, and zero horizontal overflow.',
+          'Never report fabricated metrics; ground every assertion in live DOM or visual capture.'
+        ],
+        scripts: [
+          {
+            name: 'scripts/magnitude.mag.ts',
+            language: 'typescript',
+            summary: 'Interactive Act -> Extract -> Verify visual browser test contract.',
+            snippet: `await agent.act('Descend to Throne Room and summon Sir Codex');\nconst state = await agent.extract('Active Council & Stack', schema);\nawait agent.verify('Zero horizontal overflow and legible HUD contrast');`
+          }
+        ],
+        references: [
+          {
+            path: 'references/visual-qa-contract.md',
+            summary: 'Dual-agent visual verification and WCAG AA layout assertions.'
+          }
+        ],
+        createdBy: 'system',
+        runCount: 2,
+        updatedAt: now
       }
     ],
     notebooks: [
