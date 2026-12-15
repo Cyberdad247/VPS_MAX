@@ -1,5 +1,5 @@
 import React, { useEffect, useState, type CSSProperties } from 'react';
-import { ArrowRight, Compass, Maximize2, Mic, Server } from 'lucide-react';
+import { ArrowRight, Compass, Maximize2, Mic, Server, ShieldCheck } from 'lucide-react';
 import { useCamelotRuntime } from '../../runtime/CamelotRuntimeContext';
 import type { WorldTreeChapterId } from '../../types/forgeTypes';
 import { audioEngine } from '../../utils/audioEngine';
@@ -14,10 +14,12 @@ import {
 import { WorldTreeSigil } from './WorldTreeSigil';
 import { VpsGodotBridgePanel } from './VpsGodotBridgePanel';
 import { MultivoiceRouterPanel } from '../multimodal/MultivoiceRouterPanel';
+import { BifrostFiveGateConsole } from '../controlplane/BifrostFiveGateConsole';
+import { BifrostScrollExperience } from '../BifrostScrollExperience';
 
 interface TheNexusSectionProps {
   compactHeader?: boolean;
-  requestedTab?: 'vps-godot' | 'fabric' | 'voice';
+  requestedTab?: 'vps-godot' | 'fabric' | 'voice' | 'bifrost';
   onFocusMode?: () => void;
   onOpenChannel: (
     realm: HubRealm,
@@ -48,7 +50,7 @@ export const TheNexusSection: React.FC<TheNexusSectionProps> = ({
 }) => {
   const runtime = useCamelotRuntime();
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
-  const [nexusTab, setNexusTab] = useState<'vps-godot' | 'fabric' | 'voice'>(
+  const [nexusTab, setNexusTab] = useState<'vps-godot' | 'fabric' | 'voice' | 'bifrost'>(
     requestedTab || 'vps-godot'
   );
 
@@ -72,6 +74,7 @@ export const TheNexusSection: React.FC<TheNexusSectionProps> = ({
     <div className="flex flex-wrap items-center gap-1 bg-[#030d12]/90 border border-cyan-500/25 p-1">
       {[
         { id: 'vps-godot' as const, label: 'VPS & Godot Bridge', icon: Server },
+        { id: 'bifrost' as const, label: 'Bifrost Bridge', icon: ShieldCheck },
         { id: 'fabric' as const, label: 'Orbital Fabric', icon: Compass },
         { id: 'voice' as const, label: 'MultiVoice Router', icon: Mic }
       ].map((t) => {
@@ -174,6 +177,33 @@ export const TheNexusSection: React.FC<TheNexusSectionProps> = ({
         )}
 
         {nexusTab === 'vps-godot' && <VpsGodotBridgePanel onTriggerReward={onTriggerReward} />}
+
+        {nexusTab === 'bifrost' && (
+          <div className="space-y-6">
+            <div className="border border-cyan-500/25 bg-[#030b11] p-5">
+              <BifrostFiveGateConsole
+                bifrost={runtime.controlPlane?.bifrost ?? null}
+                onSetSeal={async (sealed) => {
+                  await runtime.setBifrostSeal(sealed);
+                  audioEngine.playBifrostSeal(sealed);
+                  onTriggerReward(sealed ? 'Heimdall sealed Bifrost bridge' : 'Bifrost bridge opened', 25);
+                }}
+                onToggleGate={runtime.setBifrostGate}
+                onVerifyAllGates={async () => {
+                  await runtime.verifyAllBifrostGates();
+                  onTriggerReward('All 5 Heimdall gates verified', 30);
+                }}
+                onCross={async (realm, intentSummary) => {
+                  const res = await runtime.crossBifrost(realm, intentSummary);
+                  if (res.ok) onTriggerReward(`Bifrost crossing approved (${realm})`, 45);
+                  return res;
+                }}
+              />
+            </div>
+
+            <BifrostScrollExperience embedded onTriggerReward={onTriggerReward} />
+          </div>
+        )}
 
         {nexusTab === 'voice' && (
           <MultivoiceRouterPanel

@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { ArrowRight, CheckCircle2, Lock, ShieldAlert, ShieldCheck, Unlock, XCircle } from 'lucide-react';
+import {
+  Activity,
+  ArrowRight,
+  CheckCircle2,
+  Lock,
+  ShieldAlert,
+  ShieldCheck,
+  Unlock,
+  XCircle
+} from 'lucide-react';
 import type { BifrostGateId, BifrostStateSnapshot, BifrostTargetRealm } from '../../types/controlPlane';
 
 interface BifrostFiveGateConsoleProps {
@@ -15,6 +24,7 @@ interface BifrostFiveGateConsoleProps {
 }
 
 const REALM_OPTIONS: Array<{ id: BifrostTargetRealm; label: string; scope: string }> = [
+  { id: 'universal-llm', label: 'Universal LLM', scope: 'Omni-Router 5-Gate' },
   { id: 'worldmonitor', label: 'WorldMonitor', scope: 'MCP / OSINT Relay' },
   { id: 'gods-eye-view', label: "God's Eye View", scope: 'Sanitized Spatial Envelope' },
   { id: 'multivoice', label: 'Multivoice', scope: 'Scoped Persona Allowlist' }
@@ -28,9 +38,12 @@ export const BifrostFiveGateConsole: React.FC<BifrostFiveGateConsoleProps> = ({
   onVerifyAllGates,
   onCross
 }) => {
-  const [selectedRealm, setSelectedRealm] = useState<BifrostTargetRealm>(bifrost?.activeRealm || 'worldmonitor');
+  const [selectedRealm, setSelectedRealm] = useState<BifrostTargetRealm>(
+    bifrost?.activeRealm || 'universal-llm'
+  );
   const [intentSummary, setIntentSummary] = useState<string>('Read-only governed realm synchronization');
   const [crossingBusy, setCrossingBusy] = useState<boolean>(false);
+  const [probeBusy, setProbeBusy] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   if (!bifrost) {
@@ -59,6 +72,25 @@ export const BifrostFiveGateConsole: React.FC<BifrostFiveGateConsoleProps> = ({
     }
   };
 
+  const handleProbe = async () => {
+    setProbeBusy(true);
+    setFeedback(null);
+    try {
+      const resp = await fetch(`/api/bifrost/probe/${encodeURIComponent(selectedRealm)}`, {
+        cache: 'no-store'
+      });
+      const data = await resp.json();
+      setFeedback({
+        ok: Boolean(data.reachable),
+        text: data.detail || (data.reachable ? `${selectedRealm} reachable (${data.latencyMs}ms)` : `${selectedRealm} unreachable`)
+      });
+    } catch {
+      setFeedback({ ok: false, text: `Probe error contacting /api/bifrost/probe/${selectedRealm}` });
+    } finally {
+      setProbeBusy(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-3 font-mono text-xs text-slate-200">
       {/* Header & Global Bridge Seal */}
@@ -77,7 +109,7 @@ export const BifrostFiveGateConsole: React.FC<BifrostFiveGateConsoleProps> = ({
             <span className="mx-1.5 text-slate-600">·</span>
             <span>Gates verified: {verifiedCount}/5</span>
             <span className="mx-1.5 text-slate-600">·</span>
-            <span>Hermes intent-not-authority</span>
+            <span>Universal LLM {bifrost.universalBridgeReady ? 'Guarded' : 'Blocked'}</span>
           </div>
         </div>
 
@@ -166,6 +198,15 @@ export const BifrostFiveGateConsole: React.FC<BifrostFiveGateConsoleProps> = ({
           />
           <button
             type="button"
+            disabled={probeBusy}
+            onClick={() => void handleProbe()}
+            className="px-3 py-1.5 min-h-[36px] border border-cyan-500/40 bg-[#041016] hover:border-cyan-300 text-cyan-200 text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+          >
+            <Activity className="w-3.5 h-3.5" />
+            <span>{probeBusy ? 'Probing...' : 'Probe'}</span>
+          </button>
+          <button
+            type="button"
             disabled={crossingBusy}
             onClick={() => void handleCross()}
             className={`px-3.5 py-1.5 min-h-[36px] text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
@@ -196,8 +237,8 @@ export const BifrostFiveGateConsole: React.FC<BifrostFiveGateConsoleProps> = ({
       {bifrost.recentCrossings.length > 0 && (
         <div className="border-t border-slate-800 pt-2 space-y-1.5">
           <div className="text-[11px] text-slate-400">Recent Bifrost Crossing Receipts</div>
-          <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
-            {bifrost.recentCrossings.slice(0, compact ? 3 : 6).map((rcpt) => (
+          <div className="space-y-1 max-h-40 overflow-y-auto pr-1">
+            {bifrost.recentCrossings.slice(0, compact ? 4 : 8).map((rcpt) => (
               <div
                 key={rcpt.id}
                 className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-[#060911] border border-slate-800/90 text-[11px] tabular-nums"
@@ -208,6 +249,12 @@ export const BifrostFiveGateConsole: React.FC<BifrostFiveGateConsoleProps> = ({
                   </span>
                   <span className="mx-1.5 text-slate-600">·</span>
                   <span className="text-white">{rcpt.realm}</span>
+                  {rcpt.providerId && (
+                    <>
+                      <span className="mx-1.5 text-slate-600">·</span>
+                      <span className="text-cyan-300">{rcpt.providerId}</span>
+                    </>
+                  )}
                   <span className="mx-1.5 text-slate-600">·</span>
                   <span className="text-slate-400 truncate">{rcpt.reason}</span>
                 </div>

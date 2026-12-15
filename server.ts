@@ -17,6 +17,7 @@ import { createGodotWsBridge } from './server/godotWsBridge';
 import { createHermesVpsRouter } from './server/hermesVpsRouter';
 import { createThroneChatRouter } from './server/throneChatRouter';
 import { createMediaForgeRouter } from './server/mediaForgeRouter';
+import { createUniversalLlmRouter } from './server/universalLlmRouter';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -553,7 +554,8 @@ async function startServer() {
     createHermesVpsRouter({
       appendProvenance,
       broadcast: () => broadcastSnapshot('cloud-brain-sync'),
-      emitGodotEvent: godotBridge.emitEvent
+      emitGodotEvent: godotBridge.emitEvent,
+      evaluateBifrostCrossing: controlPlane.evaluateAndRecordBifrostCrossing
     })
   );
   app.use(
@@ -567,7 +569,17 @@ async function startServer() {
     createThroneChatRouter({
       appendProvenance,
       broadcast: () => broadcastSnapshot('cloud-brain-sync'),
-      emitGodotEvent: godotBridge.emitEvent
+      emitGodotEvent: godotBridge.emitEvent,
+      evaluateBifrostCrossing: controlPlane.evaluateAndRecordBifrostCrossing
+    })
+  );
+  app.use(
+    createUniversalLlmRouter({
+      appendProvenance,
+      broadcast: () => broadcastSnapshot('cloud-brain-sync'),
+      emitGodotEvent: godotBridge.emitEvent,
+      evaluateBifrostCrossing: controlPlane.evaluateAndRecordBifrostCrossing,
+      getBifrostReady: () => controlPlane.getSnapshot().bifrost.universalBridgeReady
     })
   );
   app.use(

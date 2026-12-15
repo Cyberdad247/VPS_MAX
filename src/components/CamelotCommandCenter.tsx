@@ -61,7 +61,7 @@ interface CamelotCommandCenterProps {
   onNavigateTab: (tab: string) => void;
 }
 
-const BIFROST_URL = ((import.meta as any).env?.VITE_BIFROST_URL || 'http://127.0.0.1:4188').replace(/\/$/, '');
+const BIFROST_URL = ((import.meta as any).env?.VITE_BIFROST_URL || '').replace(/\/$/, '');
 
 const KNIGHTS: Knight[] = [
   { id: 'lady_mnemosyne', name: 'Lady Mnemosyne', short: 'Mnemosyne', title: 'Memory Keeper', role: 'Memory', color: '#38bdf8', icon: '💎', voiceLine: 'Memory is a bridge, not a vault. What shall we recall?' },

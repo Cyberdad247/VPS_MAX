@@ -137,6 +137,20 @@ interface HermesVpsRouterDeps {
     source: string,
     payload?: Record<string, unknown>
   ) => unknown;
+  evaluateBifrostCrossing?: (input: {
+    realm?: string;
+    providerId?: string;
+    transport?: string;
+    intentSummary: string;
+    payloadPreview?: string;
+    actor?: string;
+  }) => {
+    allowed: boolean;
+    statusCode: 200 | 403;
+    reason: string;
+    failedGates: string[];
+    receipt: { id: string; digest: string };
+  };
 }
 
 export function createHermesVpsRouter(deps: HermesVpsRouterDeps) {
@@ -310,6 +324,27 @@ export function createHermesVpsRouter(deps: HermesVpsRouterDeps) {
     if (normalizedMessages.length <= 1) {
       res.status(400).json({ ok: false, error: 'Enter a prompt or message to send to HermesAgent.' });
       return;
+    }
+
+    if (deps.evaluateBifrostCrossing) {
+      const latestText = normalizedMessages[normalizedMessages.length - 1]?.content || prompt;
+      const gateEval = deps.evaluateBifrostCrossing({
+        realm: 'universal-llm',
+        providerId: 'hermes',
+        transport: 'bitrouter',
+        intentSummary: `HermesAgent VPS -> ${requestedModel}`,
+        payloadPreview: latestText,
+        actor: 'SIR_HEIMDALL_HERMES'
+      });
+      if (!gateEval.allowed) {
+        res.status(403).json({
+          ok: false,
+          error: gateEval.reason,
+          failedGates: gateEval.failedGates,
+          receipt: gateEval.receipt
+        });
+        return;
+      }
     }
 
     const started = Date.now();

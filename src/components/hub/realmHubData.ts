@@ -178,7 +178,7 @@ export const HUB_REALMS: HubRealm[] = [
       {
         label: 'Omni-router',
         uri: 'bifrost://omni-router',
-        description: 'Open the Heimdall 5-Gate Bifrost zero-trust gateway drawer.',
+        description: 'Open the Heimdall 5-Gate Bifrost zero-trust gateway & Universal LLM router.',
         target: { kind: 'drawer', drawer: 'bifrost' }
       },
       {

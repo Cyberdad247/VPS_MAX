@@ -13,11 +13,15 @@ import {
   Mic,
   Pause,
   Play,
+  RefreshCw,
   Send,
-  Server,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Square,
   UserCircle2,
+  Volume2,
+  VolumeX,
   X
 } from 'lucide-react';
 import {
@@ -31,6 +35,7 @@ import {
 import { useFirebaseAuth } from '../../runtime/FirebaseAuthContext';
 import type { NotebookSource } from '../../types/forgeTypes';
 import { audioEngine } from '../../utils/audioEngine';
+import { throneSpeechPlayer, type SpeechState } from '../../utils/throneSpeechPlayer';
 import type { RealmLaunchRequest } from '../cinematic/WorldTreeCinematicHub';
 import { ThroneLeftRail, type ThroneSessionItem } from './ThroneLeftRail';
 import { ThroneMarkdownMessage } from './ThroneMarkdownMessage';
@@ -81,6 +86,152 @@ interface ThroneRoomWorkspaceProps {
   onTriggerReward: (label: string, xpDelta: number) => void;
 }
 
+type UniversalProviderId =
+  | 'auto'
+  | 'gemini'
+  | 'hermes'
+  | 'openai'
+  | 'anthropic'
+  | 'openrouter'
+  | 'groq'
+  | 'deepseek'
+  | 'ollama'
+  | 'custom';
+
+interface LlmProviderInfo {
+  id: Exclude<UniversalProviderId, 'auto'>;
+  label: string;
+  protocol: string;
+  routeAdapter: 'omni-router' | '9router' | 'bitrouter' | 'atlas-inference';
+  configured: boolean;
+  reachable: boolean | null;
+  defaultModel: string;
+  models: string[];
+  baseUrlHost: string;
+  guidance: string;
+  latencyMs: number;
+}
+
+const FALLBACK_PROVIDERS: LlmProviderInfo[] = [
+  {
+    id: 'gemini',
+    label: 'Google Gemini',
+    protocol: 'gemini-interactions',
+    routeAdapter: 'omni-router',
+    configured: true,
+    reachable: true,
+    defaultModel: 'gemini-4-hydrogen',
+    models: ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'],
+    baseUrlHost: 'generativelanguage.googleapis.com',
+    guidance: 'Gemini Interactions API live.',
+    latencyMs: 4
+  },
+  {
+    id: 'hermes',
+    label: 'HermesAgent VPS',
+    protocol: 'openai-compatible',
+    routeAdapter: 'bitrouter',
+    configured: false,
+    reachable: null,
+    defaultModel: 'hermes-agent',
+    models: ['hermes-agent'],
+    baseUrlHost: '162.35.107.134',
+    guidance: 'Configure HERMES_API_BEARER_KEY in server Secrets.',
+    latencyMs: 0
+  },
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    protocol: 'openai-compatible',
+    routeAdapter: '9router',
+    configured: false,
+    reachable: null,
+    defaultModel: 'gpt-4.1-mini',
+    models: ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini', 'o4-mini'],
+    baseUrlHost: 'api.openai.com',
+    guidance: 'Configure OPENAI_API_KEY in server Secrets.',
+    latencyMs: 0
+  },
+  {
+    id: 'anthropic',
+    label: 'Anthropic Claude',
+    protocol: 'anthropic-messages',
+    routeAdapter: 'atlas-inference',
+    configured: false,
+    reachable: null,
+    defaultModel: 'claude-sonnet-4-20250514',
+    models: ['claude-sonnet-4-20250514', 'claude-3-7-sonnet-latest', 'claude-3-5-haiku-latest'],
+    baseUrlHost: 'api.anthropic.com',
+    guidance: 'Configure ANTHROPIC_API_KEY in server Secrets.',
+    latencyMs: 0
+  },
+  {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    protocol: 'openai-compatible',
+    routeAdapter: '9router',
+    configured: false,
+    reachable: null,
+    defaultModel: 'anthropic/claude-sonnet-4',
+    models: ['anthropic/claude-sonnet-4', 'openai/gpt-4.1-mini', 'google/gemini-2.5-flash'],
+    baseUrlHost: 'openrouter.ai',
+    guidance: 'Configure OPENROUTER_API_KEY in server Secrets.',
+    latencyMs: 0
+  },
+  {
+    id: 'groq',
+    label: 'Groq LPU',
+    protocol: 'openai-compatible',
+    routeAdapter: 'bitrouter',
+    configured: false,
+    reachable: null,
+    defaultModel: 'llama-3.3-70b-versatile',
+    models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
+    baseUrlHost: 'api.groq.com',
+    guidance: 'Configure GROQ_API_KEY in server Secrets.',
+    latencyMs: 0
+  },
+  {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    protocol: 'openai-compatible',
+    routeAdapter: 'bitrouter',
+    configured: false,
+    reachable: null,
+    defaultModel: 'deepseek-chat',
+    models: ['deepseek-chat', 'deepseek-reasoner'],
+    baseUrlHost: 'api.deepseek.com',
+    guidance: 'Configure DEEPSEEK_API_KEY in server Secrets.',
+    latencyMs: 0
+  },
+  {
+    id: 'ollama',
+    label: 'Ollama Local',
+    protocol: 'ollama-local',
+    routeAdapter: 'bitrouter',
+    configured: false,
+    reachable: null,
+    defaultModel: 'llama3.2',
+    models: ['llama3.2', 'qwen2.5:14b', 'mistral'],
+    baseUrlHost: 'unconfigured',
+    guidance: 'Set OLLAMA_BASE_URL in server Secrets.',
+    latencyMs: 0
+  },
+  {
+    id: 'custom',
+    label: 'Custom OpenAI Endpoint',
+    protocol: 'openai-compatible',
+    routeAdapter: 'omni-router',
+    configured: false,
+    reachable: null,
+    defaultModel: 'default-model',
+    models: ['default-model'],
+    baseUrlHost: 'unconfigured',
+    guidance: 'Set CUSTOM_LLM_BASE_URL in server Secrets.',
+    latencyMs: 0
+  }
+];
+
 export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
   notebookSources,
   memorySummary,
@@ -105,13 +256,15 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
-  // Council & Architecture state
+  // Council, Architecture & Universal LLM Omni-Router state
   const [activeMageId, setActiveMageId] = useState<string>(COUNCIL_MAGES[0].id);
   const [activeLayerCode, setActiveLayerCode] = useState<SystemArchitectureLayer['code']>('L4');
-  const [engineMode, setEngineMode] = useState<'gemini' | 'hermes'>('gemini');
-  const [geminiModel, setGeminiModel] = useState<'gemini-4-hydrogen' | 'gemini-3.5-flash-lite'>(
-    'gemini-4-hydrogen'
-  );
+  const [providers, setProviders] = useState<LlmProviderInfo[]>(FALLBACK_PROVIDERS);
+  const [providerId, setProviderId] = useState<UniversalProviderId>('gemini');
+  const [selectedModel, setSelectedModel] = useState<string>('gemini-4-hydrogen');
+  const [customModelMode, setCustomModelMode] = useState<boolean>(false);
+  const [probingProviders, setProbingProviders] = useState<boolean>(false);
+  const [lastRouteMeta, setLastRouteMeta] = useState<string | null>(null);
 
   // Notebook grounding state
   const [useNotebooks, setUseNotebooks] = useState<boolean>(true);
@@ -133,6 +286,52 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
   const [chatError, setChatError] = useState<string | null>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
 
+  // Real-time Council Speech Synthesis toggle & state
+  const [autoSpeak, setAutoSpeak] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('camelot.throne.autoSpeak') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const autoSpeakRef = useRef<boolean>(autoSpeak);
+  const [speechState, setSpeechState] = useState<SpeechState>(() => throneSpeechPlayer.getState());
+
+  useEffect(() => {
+    autoSpeakRef.current = autoSpeak;
+    try {
+      window.localStorage.setItem('camelot.throne.autoSpeak', autoSpeak ? '1' : '0');
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [autoSpeak]);
+
+  useEffect(() => {
+    const unsubscribe = throneSpeechPlayer.subscribe((next) => {
+      setSpeechState(next);
+      if (next.lastError) {
+        setChatError(next.lastError);
+      }
+    });
+    return () => {
+      unsubscribe();
+      throneSpeechPlayer.stop();
+    };
+  }, []);
+
+  const toggleAutoSpeak = () => {
+    audioEngine.playClick();
+    const next = !autoSpeak;
+    setAutoSpeak(next);
+    autoSpeakRef.current = next;
+    if (next) {
+      throneSpeechPlayer.unlock();
+    } else {
+      throneSpeechPlayer.stop();
+    }
+  };
+
   // Mobile drawers for left/right wings
   const [mobileWing, setMobileWing] = useState<'left' | 'right' | null>(null);
 
@@ -146,6 +345,48 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
       SYSTEM_ARCHITECTURE_LAYERS[3],
     [activeLayerCode]
   );
+  const activeProviderInfo = useMemo(
+    () => (providerId === 'auto' ? null : providers.find((p) => p.id === providerId) || null),
+    [providerId, providers]
+  );
+  const availableModels = useMemo(() => {
+    if (!activeProviderInfo) return [];
+    return Array.from(new Set([activeProviderInfo.defaultModel, ...activeProviderInfo.models].filter(Boolean)));
+  }, [activeProviderInfo]);
+
+  const refreshProviders = useCallback(async (probe = false) => {
+    setProbingProviders(probe);
+    try {
+      const resp = await fetch(`/api/llm/providers${probe ? '?probe=1' : ''}`, { cache: 'no-store' });
+      const data = await resp.json();
+      if (resp.ok && Array.isArray(data.providers)) {
+        setProviders(data.providers as LlmProviderInfo[]);
+      }
+    } catch {
+      // Keep fallback provider catalog
+    } finally {
+      setProbingProviders(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshProviders(false);
+  }, [refreshProviders]);
+
+  const handleSelectProvider = (nextId: UniversalProviderId) => {
+    audioEngine.playClick();
+    setProviderId(nextId);
+    setCustomModelMode(false);
+    setChatError(null);
+    if (nextId === 'auto') {
+      setSelectedModel('omni-router');
+      return;
+    }
+    const info = providers.find((p) => p.id === nextId);
+    if (info) {
+      setSelectedModel(info.defaultModel);
+    }
+  };
 
   // Keep selectedSourceIds populated once async forgeState finishes loading
   useEffect(() => {
@@ -281,6 +522,7 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
   const handleNewSession = () => {
     audioEngine.playClick();
     abortRef.current?.abort();
+    throneSpeechPlayer.stop();
     setIsStreaming(false);
     setActiveSessionId(null);
     setMessages([]);
@@ -291,6 +533,7 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
   const handleSelectSession = async (id: string) => {
     audioEngine.playClick();
     abortRef.current?.abort();
+    throneSpeechPlayer.stop();
     setIsStreaming(false);
     setActiveSessionId(id);
     setChatError(null);
@@ -303,8 +546,10 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
           thread.rolePersona.toLowerCase().includes(m.name.toLowerCase())
         );
         if (matchedMage) setActiveMageId(matchedMage.id);
-        if (thread.modelId === 'gemini-3.5-flash-lite') setGeminiModel('gemini-3.5-flash-lite');
-        else setGeminiModel('gemini-4-hydrogen');
+        if (thread.modelId === 'gemini-3.5-flash-lite' || thread.modelId === 'gemini-4-hydrogen') {
+          setProviderId('gemini');
+          setSelectedModel(thread.modelId);
+        }
       }
       try {
         const rows = await loadCloudChatMessages(id);
@@ -415,7 +660,9 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
 
       const userMsgId = `u-${Date.now()}`;
       const modelMsgId = `m-${Date.now() + 1}`;
-      const usedEngineLabel = engineMode === 'hermes' ? 'hermes-vps' : geminiModel;
+      const routeAdapter = activeProviderInfo?.routeAdapter || 'omni-router';
+      const usedEngineLabel =
+        providerId === 'auto' ? 'bifrost:auto' : `${providerId}:${selectedModel || 'default'}`;
 
       const priorHistory = messages.map((m) => ({
         role: m.role,
@@ -445,141 +692,167 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
       let finalReplyText = '';
       let finalModelName = usedEngineLabel;
       let finalElapsedMs = 0;
+      let speechSentenceBuffer = '';
+
+      throneSpeechPlayer.stop();
+      if (autoSpeakRef.current) {
+        throneSpeechPlayer.unlock();
+      }
+
+      const flushCompletedSentences = () => {
+        if (!autoSpeakRef.current) return;
+        const sentenceRegex = /^([\s\S]*?(?:[.!?](?:\s+|$)|\n{2,}))([\s\S]*)$/;
+        let match = sentenceRegex.exec(speechSentenceBuffer);
+        while (match) {
+          const segment = match[1].trim();
+          const rest = match[2];
+          if (segment.length < 20 && rest.trim().length > 0) {
+            break;
+          }
+          if (segment.length > 0) {
+            throneSpeechPlayer.enqueueSentence({
+              text: segment,
+              voice: mage.voiceName,
+              style: mage.voiceStyle,
+              mageName: mage.name,
+              messageId: modelMsgId
+            });
+          }
+          speechSentenceBuffer = rest;
+          match = sentenceRegex.exec(speechSentenceBuffer);
+        }
+      };
 
       try {
-        if (engineMode === 'hermes') {
-          const started = Date.now();
-          const resp = await fetch('/api/hermes/chat', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
-              prompt: clean,
-              messages: [
-                {
-                  role: 'system',
-                  content: `Council Persona: ${mage.name} (${mage.roleTitle}). Focus Layer: ${activeLayer.code} ${activeLayer.name}. ${mage.systemPrompt}`
-                },
-                ...priorHistory.map((h) => ({
-                  role: h.role === 'model' ? 'assistant' : 'user',
-                  content: h.content
-                }))
-              ],
-              memoryContext: memorySummary,
-              notebookContext
-            })
-          });
-          const data = await resp.json();
-          if (!resp.ok || !data.ok) {
-            throw new Error(
-              data.error || 'Hermes VPS gateway returned an error. Switch back to Gemini or check VPS auth.'
-            );
-          }
-          finalReplyText = String(data.reply || '').trim();
-          finalModelName = String(data.model || 'hermes-vps');
-          finalElapsedMs = Number(data.latencyMs || Date.now() - started);
+        const started = Date.now();
+        const resp = await fetch('/api/llm/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            providerId,
+            modelId: providerId === 'auto' ? '' : selectedModel,
+            routeAdapter,
+            mageName: `${mage.name} · ${mage.roleTitle}`,
+            layerFocus: `${activeLayer.code} ${activeLayer.name}`,
+            systemInstruction: mage.systemPrompt,
+            notebookContext,
+            memoryContext: memorySummary,
+            message: clean,
+            history: priorHistory
+          })
+        });
 
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === modelMsgId
-                ? {
-                    ...m,
-                    content: finalReplyText,
-                    modelUsed: finalModelName,
-                    elapsedMs: finalElapsedMs
+        if (!resp.ok || !resp.body) {
+          const errJson = await resp.json().catch(() => ({}));
+          throw new Error(errJson.error || `Universal LLM route failed (HTTP ${resp.status})`);
+        }
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let currentEvent = 'message';
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const lines = buffer.split('\n');
+          buffer = lines.pop() ?? '';
+
+          for (const rawLine of lines) {
+            const line = rawLine.trimEnd();
+            if (!line) {
+              currentEvent = 'message';
+              continue;
+            }
+            if (line.startsWith('event:')) {
+              currentEvent = line.slice(6).trim();
+            } else if (line.startsWith('data:')) {
+              const jsonStr = line.slice(5).trim();
+              if (!jsonStr) continue;
+              try {
+                const payload = JSON.parse(jsonStr) as {
+                  text?: string;
+                  error?: string;
+                  elapsedMs?: number;
+                  providerId?: string;
+                  modelId?: string;
+                  routeAdapter?: string;
+                  receiptId?: string;
+                };
+                if (currentEvent === 'meta' && payload.providerId) {
+                  finalModelName = `${payload.providerId}:${payload.modelId || 'default'}`;
+                  if (payload.receiptId) {
+                    setLastRouteMeta(`${payload.providerId} · ${payload.receiptId}`);
                   }
-                : m
-            )
-          );
-        } else {
-          const started = Date.now();
-          const resp = await fetch('/api/throne/chat', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
-              modelId: geminiModel,
-              mageName: `${mage.name} · ${mage.roleTitle}`,
-              layerFocus: `${activeLayer.code} ${activeLayer.name}`,
-              systemInstruction: mage.systemPrompt,
-              notebookContext,
-              memoryContext: memorySummary,
-              message: clean,
-              history: priorHistory
-            })
-          });
-
-          if (!resp.ok || !resp.body) {
-            const errJson = await resp.json().catch(() => ({}));
-            throw new Error(errJson.error || `Gemini stream failed (HTTP ${resp.status})`);
-          }
-
-          const reader = resp.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = '';
-          let currentEvent = 'message';
-
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-
-            const lines = buffer.split('\n');
-            buffer = lines.pop() ?? '';
-
-            for (const rawLine of lines) {
-              const line = rawLine.trimEnd();
-              if (!line) {
-                currentEvent = 'message';
-                continue;
-              }
-              if (line.startsWith('event:')) {
-                currentEvent = line.slice(6).trim();
-              } else if (line.startsWith('data:')) {
-                const jsonStr = line.slice(5).trim();
-                if (!jsonStr) continue;
-                try {
-                  const payload = JSON.parse(jsonStr) as {
-                    text?: string;
-                    error?: string;
-                    elapsedMs?: number;
-                    modelId?: string;
-                  };
-                  if (currentEvent === 'delta' && payload.text) {
-                    finalReplyText += payload.text;
-                    setMessages((prev) =>
-                      prev.map((m) =>
-                        m.id === modelMsgId ? { ...m, content: finalReplyText } : m
-                      )
+                } else if (currentEvent === 'delta' && payload.text) {
+                  finalReplyText += payload.text;
+                  speechSentenceBuffer += payload.text;
+                  flushCompletedSentences();
+                  setMessages((prev) =>
+                    prev.map((m) =>
+                      m.id === modelMsgId
+                        ? { ...m, content: finalReplyText, modelUsed: finalModelName }
+                        : m
+                    )
+                  );
+                } else if (currentEvent === 'done') {
+                  finalElapsedMs = payload.elapsedMs || Date.now() - started;
+                  if (payload.providerId || payload.modelId) {
+                    finalModelName = `${payload.providerId || providerId}:${payload.modelId || selectedModel}`;
+                  }
+                  if (payload.receiptId) {
+                    setLastRouteMeta(
+                      `${payload.providerId || providerId} · ${payload.routeAdapter || routeAdapter} · ${payload.receiptId}`
                     );
-                  } else if (currentEvent === 'done') {
-                    finalElapsedMs = payload.elapsedMs || Date.now() - started;
-                    if (payload.modelId) finalModelName = payload.modelId;
-                    setMessages((prev) =>
-                      prev.map((m) =>
-                        m.id === modelMsgId
-                          ? { ...m, modelUsed: finalModelName, elapsedMs: finalElapsedMs }
-                          : m
-                      )
-                    );
-                  } else if (currentEvent === 'error') {
-                    throw new Error(payload.error || 'Gemini SSE stream error');
                   }
-                } catch (parseErr) {
-                  if (parseErr instanceof Error && currentEvent === 'error') {
-                    throw parseErr;
+                  if (autoSpeakRef.current && speechSentenceBuffer.trim()) {
+                    throneSpeechPlayer.enqueueSentence({
+                      text: speechSentenceBuffer,
+                      voice: mage.voiceName,
+                      style: mage.voiceStyle,
+                      mageName: mage.name,
+                      messageId: modelMsgId
+                    });
+                    speechSentenceBuffer = '';
                   }
+                  setMessages((prev) =>
+                    prev.map((m) =>
+                      m.id === modelMsgId
+                        ? { ...m, modelUsed: finalModelName, elapsedMs: finalElapsedMs }
+                        : m
+                    )
+                  );
+                } else if (currentEvent === 'error') {
+                  throw new Error(payload.error || 'Universal LLM stream error');
+                }
+              } catch (parseErr) {
+                if (parseErr instanceof Error && currentEvent === 'error') {
+                  throw parseErr;
                 }
               }
             }
           }
         }
 
+        if (autoSpeakRef.current && speechSentenceBuffer.trim()) {
+          throneSpeechPlayer.enqueueSentence({
+            text: speechSentenceBuffer,
+            voice: mage.voiceName,
+            style: mage.voiceStyle,
+            mageName: mage.name,
+            messageId: modelMsgId
+          });
+          speechSentenceBuffer = '';
+        }
+
         if (!finalReplyText.trim()) {
           throw new Error('No response tokens returned.');
         }
 
-        onTriggerReward(`${mage.name} replied`, 35);
+        onTriggerReward(`${mage.name} replied via ${finalModelName}`, 35);
 
         const completedModelTurn: ThroneChatMessage = {
           id: modelMsgId,
@@ -590,15 +863,19 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
           elapsedMs: finalElapsedMs
         };
 
-        // Persist to Firestore if signed in, or guest session store
+        // Persist to Firestore if signed in (clamping thread schema modelId to allowed Firestore rule enum)
         if (user) {
           let tid = activeSessionId;
+          const firestoreThreadModel =
+            selectedModel === 'gemini-3.5-flash-lite'
+              ? 'gemini-3.5-flash-lite'
+              : 'gemini-4-hydrogen';
           if (!tid) {
             const created = await createCloudChatThread({
               title: clean.slice(0, 68),
               rolePersona: `${mage.name} · ${mage.roleTitle}`.slice(0, 78),
               systemPrompt: mage.systemPrompt,
-              modelId: geminiModel
+              modelId: firestoreThreadModel
             });
             tid = created.id;
             setActiveSessionId(tid);
@@ -609,14 +886,14 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
             threadId: tid,
             role: 'user',
             content: clean,
-            modelUsed: usedEngineLabel,
+            modelUsed: usedEngineLabel.slice(0, 64),
             nextTurnCount: nextTurnCount - 1
           });
           await appendCloudChatMessage({
             threadId: tid,
             role: 'model',
             content: finalReplyText,
-            modelUsed: finalModelName,
+            modelUsed: finalModelName.slice(0, 64),
             nextTurnCount
           });
           setCloudThreads((prev) =>
@@ -675,14 +952,15 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
       activeLayer.code,
       activeLayer.name,
       activeMage,
+      activeProviderInfo?.routeAdapter,
       activeSessionId,
-      engineMode,
-      geminiModel,
       isStreaming,
       memorySummary,
       messages,
       notebookSources,
       onTriggerReward,
+      providerId,
+      selectedModel,
       selectedSourceIds,
       useNotebooks,
       user
@@ -778,6 +1056,27 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
             >
               <UserCircle2 className="w-3.5 h-3.5" />
               <span>Mage HUD</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                audioEngine.playClick();
+                onOpenSecurityDrawer();
+              }}
+              className={`px-3 py-1.5 min-h-[36px] border text-xs font-mono inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                bifrostSealed
+                  ? 'border-rose-500/60 bg-rose-950/70 text-rose-200 hover:bg-rose-900/70'
+                  : 'border-emerald-500/40 bg-[#020d14]/90 text-emerald-200 hover:border-emerald-400'
+              }`}
+              title="Inspect Heimdall 5-Gate Bifrost policy & Universal LLM receipts"
+            >
+              {bifrostSealed ? (
+                <ShieldAlert className="w-3.5 h-3.5 text-rose-300" />
+              ) : (
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
+              )}
+              <span>{bifrostSealed ? 'Bifrost Sealed' : 'Bifrost 5-Gate'}</span>
             </button>
 
             <button
@@ -984,20 +1283,63 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
                         )}
                       </div>
 
-                      {!isUser && msg.content && (
-                        <button
-                          type="button"
-                          onClick={() => handleCopyMessage(msg.id, msg.content)}
-                          className="mt-1 inline-flex items-center gap-1 text-[10px] font-mono text-slate-400 hover:text-cyan-200 cursor-pointer"
-                        >
-                          {copiedMsgId === msg.id ? (
-                            <Check className="w-3 h-3 text-emerald-300" />
-                          ) : (
-                            <Copy className="w-3 h-3" />
-                          )}
-                          <span>{copiedMsgId === msg.id ? 'Copied' : 'Copy'}</span>
-                        </button>
-                      )}
+                      {!isUser && msg.content && (() => {
+                        const isMsgSpeaking =
+                          speechState.isSpeaking && speechState.activeMessageId === msg.id;
+                        const speakerMage =
+                          COUNCIL_MAGES.find((m) => msg.mageName?.includes(m.name)) || activeMage;
+                        return (
+                          <div className="mt-1 flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyMessage(msg.id, msg.content)}
+                              className="inline-flex items-center gap-1 text-[10px] font-mono text-slate-400 hover:text-cyan-200 cursor-pointer"
+                            >
+                              {copiedMsgId === msg.id ? (
+                                <Check className="w-3 h-3 text-emerald-300" />
+                              ) : (
+                                <Copy className="w-3 h-3" />
+                              )}
+                              <span>{copiedMsgId === msg.id ? 'Copied' : 'Copy'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              aria-label={
+                                isMsgSpeaking
+                                  ? `Stop speaking ${speakerMage.name} response`
+                                  : `Speak ${speakerMage.name} response`
+                              }
+                              onClick={() => {
+                                audioEngine.playClick();
+                                if (isMsgSpeaking) {
+                                  throneSpeechPlayer.stop();
+                                } else {
+                                  throneSpeechPlayer.speakFullMessage({
+                                    text: msg.content,
+                                    voice: speakerMage.voiceName,
+                                    style: speakerMage.voiceStyle,
+                                    mageName: speakerMage.name,
+                                    messageId: msg.id
+                                  });
+                                }
+                              }}
+                              className={`inline-flex items-center gap-1 text-[10px] font-mono cursor-pointer ${
+                                isMsgSpeaking
+                                  ? 'text-rose-300 hover:text-rose-200'
+                                  : 'text-slate-400 hover:text-[#f3dfb5]'
+                              }`}
+                            >
+                              {isMsgSpeaking ? (
+                                <Square className="w-3 h-3" />
+                              ) : (
+                                <Volume2 className="w-3 h-3" />
+                              )}
+                              <span>{isMsgSpeaking ? 'Stop Audio' : 'Speak'}</span>
+                            </button>
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 })
@@ -1011,14 +1353,25 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
                   <AlertCircle className="w-4 h-4 shrink-0 text-rose-300" />
                   <span className="truncate">{chatError}</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setChatError(null)}
-                  className="text-rose-200 hover:text-white cursor-pointer shrink-0"
-                  aria-label="Dismiss error"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {chatError.toLowerCase().includes('bifrost') || chatError.toLowerCase().includes('heimdall') || chatError.toLowerCase().includes('gate') ? (
+                    <button
+                      type="button"
+                      onClick={onOpenSecurityDrawer}
+                      className="px-2 py-0.5 border border-rose-400/60 bg-rose-900/60 text-[11px] font-mono text-white hover:bg-rose-800 cursor-pointer"
+                    >
+                      Open Bifrost Gates
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setChatError(null)}
+                    className="text-rose-200 hover:text-white cursor-pointer"
+                    aria-label="Dismiss error"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1072,50 +1425,78 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
                 </div>
               )}
 
-              {/* Engine + Model + Notebook Toolbar */}
+              {/* Universal LLM Omni-Router + Model + Notebook Toolbar */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <div className="inline-flex border border-cyan-500/25 bg-[#020d14] p-0.5">
+                  <div className="inline-flex items-center border border-cyan-500/30 bg-[#020d14]">
+                    <select
+                      aria-label="Select Universal LLM Provider"
+                      value={providerId}
+                      onChange={(e) => handleSelectProvider(e.target.value as UniversalProviderId)}
+                      className="px-2.5 py-1.5 min-h-[30px] bg-transparent text-[11px] font-mono text-cyan-100 focus:outline-none cursor-pointer"
+                    >
+                      <option value="auto" className="bg-[#020d14] text-amber-200">
+                        Bifrost Omni-Router (Auto)
+                      </option>
+                      {providers.map((p) => (
+                        <option key={p.id} value={p.id} className="bg-[#020d14] text-cyan-100">
+                          {p.label} {p.configured ? '●' : '(Set Secret)'}
+                        </option>
+                      ))}
+                    </select>
                     <button
                       type="button"
-                      onClick={() => setEngineMode('gemini')}
-                      className={`px-2.5 py-1 text-[11px] font-mono inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                        engineMode === 'gemini'
-                          ? 'bg-cyan-400 text-[#01070a] font-semibold'
-                          : 'text-slate-300 hover:text-white'
-                      }`}
+                      disabled={probingProviders}
+                      onClick={() => void refreshProviders(true)}
+                      title="Probe configured Universal LLM providers"
+                      className="px-2 py-1.5 min-h-[30px] border-l border-cyan-500/20 text-slate-400 hover:text-cyan-200 cursor-pointer disabled:opacity-50"
                     >
-                      <Sparkles className="w-3 h-3" />
-                      <span>Gemini</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEngineMode('hermes')}
-                      className={`px-2.5 py-1 text-[11px] font-mono inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                        engineMode === 'hermes'
-                          ? 'bg-emerald-400 text-[#01070a] font-semibold'
-                          : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      <Server className="w-3 h-3" />
-                      <span>Hermes VPS</span>
+                      <RefreshCw className={`w-3 h-3 ${probingProviders ? 'animate-spin' : ''}`} />
                     </button>
                   </div>
 
-                  {engineMode === 'gemini' && (
-                    <select
-                      aria-label="Select Gemini model"
-                      value={geminiModel}
-                      onChange={(e) =>
-                        setGeminiModel(
-                          e.target.value as 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite'
-                        )
-                      }
-                      className="px-2.5 py-1.5 min-h-[30px] border border-cyan-500/25 bg-[#020d14] text-[11px] font-mono text-cyan-100 cursor-pointer"
-                    >
-                      <option value="gemini-4-hydrogen">Gemini 4 Hydrogen</option>
-                      <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option>
-                    </select>
+                  {providerId !== 'auto' && (
+                    customModelMode ? (
+                      <div className="inline-flex items-center border border-cyan-500/30 bg-[#020d14]">
+                        <input
+                          type="text"
+                          value={selectedModel}
+                          onChange={(e) => setSelectedModel(e.target.value)}
+                          placeholder="Custom model ID"
+                          aria-label="Custom model identifier"
+                          className="w-36 px-2 py-1 min-h-[30px] bg-transparent text-[11px] font-mono text-cyan-50 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setCustomModelMode(false)}
+                          className="px-2 py-1 text-[10px] font-mono text-slate-400 hover:text-white cursor-pointer"
+                        >
+                          List
+                        </button>
+                      </div>
+                    ) : (
+                      <select
+                        aria-label="Select model"
+                        value={availableModels.includes(selectedModel) ? selectedModel : '__custom__'}
+                        onChange={(e) => {
+                          if (e.target.value === '__custom__') {
+                            setCustomModelMode(true);
+                          } else {
+                            setSelectedModel(e.target.value);
+                          }
+                        }}
+                        className="max-w-[180px] px-2.5 py-1.5 min-h-[30px] border border-cyan-500/25 bg-[#020d14] text-[11px] font-mono text-cyan-100 cursor-pointer"
+                      >
+                        {availableModels.map((m) => (
+                          <option key={m} value={m} className="bg-[#020d14]">
+                            {m}
+                          </option>
+                        ))}
+                        <option value="__custom__" className="bg-[#020d14] text-amber-200">
+                          Custom Model ID...
+                        </option>
+                      </select>
+                    )
                   )}
 
                   <button
@@ -1144,14 +1525,51 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={onOpenLiveVoice}
-                  className="px-2.5 py-1 min-h-[30px] border border-cyan-500/25 bg-[#020d14] hover:border-cyan-300 text-[11px] font-mono text-cyan-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                >
-                  <Mic className="w-3 h-3" />
-                  <span>Voice</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {lastRouteMeta && (
+                    <span className="hidden xl:inline text-[10px] font-mono text-emerald-300/80 tabular-nums mr-1">
+                      {lastRouteMeta}
+                    </span>
+                  )}
+
+                  <button
+                    type="button"
+                    aria-pressed={autoSpeak}
+                    onClick={toggleAutoSpeak}
+                    title="Automatically synthesize Council of Mages replies in real time"
+                    className={`px-2.5 py-1 min-h-[30px] border text-[11px] font-mono inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                      autoSpeak
+                        ? 'border-emerald-400/70 bg-emerald-500/15 text-emerald-200'
+                        : 'border-cyan-500/25 bg-[#020d14] hover:border-cyan-300 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {autoSpeak ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
+                    <span>{autoSpeak ? 'Speech On' : 'Speech Off'}</span>
+                  </button>
+
+                  {speechState.isSpeaking && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        audioEngine.playClick();
+                        throneSpeechPlayer.stop();
+                      }}
+                      className="px-2.5 py-1 min-h-[30px] border border-rose-500/60 bg-rose-500/15 hover:bg-rose-500/25 text-[11px] font-mono text-rose-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <Square className="w-3 h-3" />
+                      <span>Mute</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={onOpenLiveVoice}
+                    className="px-2.5 py-1 min-h-[30px] border border-cyan-500/25 bg-[#020d14] hover:border-cyan-300 text-[11px] font-mono text-cyan-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <Mic className="w-3 h-3" />
+                    <span>Live Mic</span>
+                  </button>
+                </div>
               </div>
 
               {/* Prompt Input + Send / Stop */}
@@ -1166,14 +1584,17 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
                       void sendPrompt(draft);
                     }
                   }}
-                  placeholder={`Message ${activeMage.name} (${engineMode === 'hermes' ? 'Ubuntu Hermes VPS' : geminiModel})...`}
+                  placeholder={`Message ${activeMage.name} (${providerId === 'auto' ? 'Bifrost Omni-Router' : `${activeProviderInfo?.label || providerId} · ${selectedModel}`})...`}
                   className="flex-1 min-h-[48px] max-h-[140px] resize-y px-3.5 py-2.5 bg-[#031119] border border-cyan-500/30 focus:border-[#f2bd62] focus:outline-none text-sm text-slate-100 placeholder:text-slate-500"
                 />
 
                 {isStreaming ? (
                   <button
                     type="button"
-                    onClick={() => abortRef.current?.abort()}
+                    onClick={() => {
+                      abortRef.current?.abort();
+                      throneSpeechPlayer.stop();
+                    }}
                     className="px-4 py-2.5 min-h-[48px] bg-rose-500 hover:bg-rose-400 text-[#01070a] text-xs font-mono font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Square className="w-3.5 h-3.5" />
@@ -1202,6 +1623,7 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
               bifrostSealed={bifrostSealed}
               groundedSourceCount={groundedSources.length}
               vpsReachable={vpsStatusSummary.reachable}
+              isSpeaking={speechState.isSpeaking}
               onNavigateRealm={onNavigateRealm}
               onOpenSecurityDrawer={onOpenSecurityDrawer}
             />
@@ -1256,6 +1678,7 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
                 bifrostSealed={bifrostSealed}
                 groundedSourceCount={groundedSources.length}
                 vpsReachable={vpsStatusSummary.reachable}
+                isSpeaking={speechState.isSpeaking}
                 onNavigateRealm={(req) => {
                   setMobileWing(null);
                   onNavigateRealm(req);

@@ -63,6 +63,10 @@ export const HermesVpsGatewayPanel: React.FC<HermesVpsGatewayPanelProps> = ({
 }) => {
   const [status, setStatus] = useState<HermesVpsStatusPayload | null>(null);
   const [isProbing, setIsProbing] = useState(false);
+  const [providerId, setProviderId] = useState<string>('hermes');
+  const [universalProviders, setUniversalProviders] = useState<
+    Array<{ id: string; label: string; configured: boolean; defaultModel: string; models: string[] }>
+  >([]);
   const [selectedModel, setSelectedModel] = useState('hermes-agent');
   const [injectMemory, setInjectMemory] = useState(true);
   const [prompt, setPrompt] = useState('');
@@ -104,6 +108,14 @@ export const HermesVpsGatewayPanel: React.FC<HermesVpsGatewayPanelProps> = ({
 
   useEffect(() => {
     void probeGateway();
+    void fetch('/api/llm/providers', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.ok && Array.isArray(d.providers)) {
+          setUniversalProviders(d.providers);
+        }
+      })
+      .catch(() => null);
   }, [probeGateway]);
 
   const handleSendPrompt = async (e: React.FormEvent) => {
@@ -131,36 +143,126 @@ export const HermesVpsGatewayPanel: React.FC<HermesVpsGatewayPanelProps> = ({
       : '';
 
     try {
-      const res = await fetch('/api/hermes/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: selectedModel.trim() || status?.defaultModel || 'hermes-agent',
-          memoryContext,
-          messages: nextHistory.slice(-12).map((t) => ({ role: t.role, content: t.content }))
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setChatError(
-          data.error ||
-            'HermesAgent VPS did not return a completion. Check server Secrets and provider configuration.'
-        );
-        return;
-      }
+      if (providerId === 'hermes') {
+        const res = await fetch('/api/hermes/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: selectedModel.trim() || status?.defaultModel || 'hermes-agent',
+            memoryContext,
+            messages: nextHistory.slice(-12).map((t) => ({ role: t.role, content: t.content }))
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          setChatError(
+            data.error ||
+              'HermesAgent VPS did not return a completion. Check server Secrets and Bifrost gates.'
+          );
+          return;
+        }
 
-      const assistantTurn: HermesChatTurn = {
-        id: `a-${Date.now()}`,
-        role: 'assistant',
-        content: String(data.reply || ''),
-        model: String(data.model || selectedModel),
-        latencyMs: Number(data.latencyMs || 0),
-        timestamp: new Date().toISOString()
-      };
-      setTurns((prev) => [...prev, assistantTurn]);
-      onTriggerReward(`Live HermesAgent VPS completion (${assistantTurn.model})`, 55);
+        const assistantTurn: HermesChatTurn = {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          content: String(data.reply || ''),
+          model: String(data.model || selectedModel),
+          latencyMs: Number(data.latencyMs || 0),
+          timestamp: new Date().toISOString()
+        };
+        setTurns((prev) => [...prev, assistantTurn]);
+        onTriggerReward(`Live HermesAgent VPS completion (${assistantTurn.model})`, 55);
+      } else {
+        const started = Date.now();
+        const res = await fetch('/api/llm/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            providerId,
+            modelId: providerId === 'auto' ? '' : selectedModel.trim(),
+            mageName: 'Ouroboros Studio · Universal Bridge',
+            layerFocus: 'L2 Kinetic & Omni-Router',
+            memoryContext,
+            message: trimmed,
+            history: turns.slice(-10).map((t) => ({
+              role: t.role === 'assistant' ? 'model' : 'user',
+              content: t.content
+            }))
+          })
+        });
+        if (!res.ok || !res.body) {
+          const err = await res.json().catch(() => ({}));
+          setChatError(err.error || `Universal LLM request failed (HTTP ${res.status}).`);
+          return;
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = '';
+        let evName = 'message';
+        let replyText = '';
+        let usedModel = selectedModel;
+        let latencyMs = 0;
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split('\n');
+          buf = lines.pop() ?? '';
+          for (const rawLine of lines) {
+            const line = rawLine.trimEnd();
+            if (!line) {
+              evName = 'message';
+              continue;
+            }
+            if (line.startsWith('event:')) {
+              evName = line.slice(6).trim();
+            } else if (line.startsWith('data:')) {
+              const pStr = line.slice(5).trim();
+              if (!pStr) continue;
+              try {
+                const p = JSON.parse(pStr) as {
+                  text?: string;
+                  error?: string;
+                  providerId?: string;
+                  modelId?: string;
+                  elapsedMs?: number;
+                };
+                if (evName === 'delta' && p.text) {
+                  replyText += p.text;
+                  if (p.providerId) usedModel = `${p.providerId}:${p.modelId || ''}`;
+                } else if (evName === 'done') {
+                  usedModel = `${p.providerId || providerId}:${p.modelId || ''}`;
+                  latencyMs = p.elapsedMs || Date.now() - started;
+                } else if (evName === 'error') {
+                  setChatError(p.error || 'Universal LLM stream error');
+                  return;
+                }
+              } catch {
+                // ignore comments
+              }
+            }
+          }
+        }
+
+        if (!replyText.trim()) {
+          setChatError('Universal LLM returned no completion tokens.');
+          return;
+        }
+        const assistantTurn: HermesChatTurn = {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          content: replyText,
+          model: usedModel,
+          latencyMs: latencyMs || Date.now() - started,
+          timestamp: new Date().toISOString()
+        };
+        setTurns((prev) => [...prev, assistantTurn]);
+        onTriggerReward(`Universal LLM completion (${usedModel})`, 55);
+      }
     } catch {
-      setChatError('Network error while contacting /api/hermes/chat.');
+      setChatError('Network error while contacting Bifrost LLM proxy.');
     } finally {
       setIsSending(false);
     }
@@ -277,8 +379,15 @@ export const HermesVpsGatewayPanel: React.FC<HermesVpsGatewayPanelProps> = ({
           : 'ONLINE · HTTP ONLY'
         : 'OFFLINE / UNREACHABLE';
 
+  const activeProviderMeta = universalProviders.find((p) => p.id === providerId);
   const availableModels = Array.from(
-    new Set([selectedModel, status?.defaultModel || 'hermes-agent', ...(status?.models || [])].filter(Boolean))
+    new Set(
+      [
+        selectedModel,
+        ...(providerId === 'hermes' ? [status?.defaultModel || 'hermes-agent', ...(status?.models || [])] : []),
+        ...(activeProviderMeta?.models || [])
+      ].filter(Boolean)
+    )
   );
 
   return (
@@ -361,9 +470,34 @@ export const HermesVpsGatewayPanel: React.FC<HermesVpsGatewayPanelProps> = ({
           </a>
         </div>
 
-        {/* MODEL & MEMORY INJECTION */}
+        {/* MODEL, UNIVERSAL PROVIDER & MEMORY INJECTION */}
         <div className="border border-cyan-500/20 bg-[#041016] p-5 space-y-4">
-          <div className="text-xs font-mono text-cyan-300">Inference Model &amp; Context</div>
+          <div className="text-xs font-mono text-cyan-300">Universal Provider &amp; Context</div>
+
+          <label className="block space-y-1">
+            <span className="text-[11px] font-mono text-slate-400">Bifrost LLM Provider</span>
+            <select
+              value={providerId}
+              onChange={(e) => {
+                const next = e.target.value;
+                setProviderId(next);
+                const meta = universalProviders.find((p) => p.id === next);
+                if (next === 'auto') setSelectedModel('omni-router');
+                else if (meta?.defaultModel) setSelectedModel(meta.defaultModel);
+              }}
+              className="w-full px-3 py-2 min-h-[38px] bg-[#01070a] border border-cyan-500/25 text-xs font-mono text-cyan-100 focus:outline-none focus:border-cyan-400"
+            >
+              <option value="hermes">HermesAgent VPS (Direct /v1)</option>
+              <option value="auto">Bifrost Omni-Router (Auto Failover)</option>
+              {universalProviders
+                .filter((p) => p.id !== 'hermes')
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label} {p.configured ? '●' : '(Set Secret)'}
+                  </option>
+                ))}
+            </select>
+          </label>
 
           <label className="block space-y-1">
             <span className="text-[11px] font-mono text-slate-400">Discovered Models</span>

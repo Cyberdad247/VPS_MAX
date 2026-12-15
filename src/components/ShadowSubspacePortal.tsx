@@ -74,7 +74,7 @@ type ShadowReceipt = {
   signature: string;
 };
 
-const BIFROST_URL = ((import.meta as any).env?.VITE_BIFROST_URL || 'http://127.0.0.1:4188').replace(/\/$/, '');
+const BIFROST_URL = ((import.meta as any).env?.VITE_BIFROST_URL || '').replace(/\/$/, '');
 const PUTER_URL = ((import.meta as any).env?.VITE_PUTER_SHADOW_URL || 'http://127.0.0.1:4100').replace(/\/$/, '');
 const RISKS: RiskRing[] = ['R0', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6'];
 

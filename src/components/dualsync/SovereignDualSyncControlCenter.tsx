@@ -137,7 +137,7 @@ export const SovereignDualSyncControlCenter: React.FC = () => {
   >('notebooklm');
   const [hermesSubTab, setHermesSubTab] = useState<'vps' | 'hermes' | 'skills' | 'chat'>('vps');
   const [stageSubTab, setStageSubTab] = useState<'webgpu' | 'foundry' | 'magnitude'>('webgpu');
-  const [nexusSubTab, setNexusSubTab] = useState<'vps-godot' | 'fabric' | 'voice'>('vps-godot');
+  const [nexusSubTab, setNexusSubTab] = useState<'vps-godot' | 'fabric' | 'voice' | 'bifrost'>('vps-godot');
 
   const [activeStratumId, setActiveStratumId] = useState<StratumId>('apex');
   const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
@@ -415,7 +415,7 @@ export const SovereignDualSyncControlCenter: React.FC = () => {
     } else if (req.realm === 'stage' && req.subTab) {
       setStageSubTab(req.subTab as 'webgpu' | 'foundry' | 'magnitude');
     } else if (req.realm === 'nexus' && req.subTab) {
-      setNexusSubTab(req.subTab as 'vps-godot' | 'fabric' | 'voice');
+      setNexusSubTab(req.subTab as 'vps-godot' | 'fabric' | 'voice' | 'bifrost');
     }
 
     if (req.realm === 'notebooks') setActiveStratumId('brains');
@@ -742,6 +742,15 @@ export const SovereignDualSyncControlCenter: React.FC = () => {
         keywords: 'voice tts stt podcast audio',
         icon: PALETTE_ICONS.Mic,
         onSelect: () => navigateToRealm({ realm: 'nexus', subTab: 'voice' })
+      },
+      {
+        id: 'studio-bifrost-nexus',
+        group: 'Studios & Bridges',
+        label: 'Full Bifrost Bridge & Universal LLM Enclave',
+        description: 'Probe Universal LLM, WorldMonitor, MultiVoice & God’s Eye through 5 Heimdall gates',
+        keywords: 'bifrost omni-router universal llm heimdall hermes bridge probe',
+        icon: PALETTE_ICONS.Shield,
+        onSelect: () => navigateToRealm({ realm: 'nexus', subTab: 'bifrost' })
       },
       {
         id: 'action-live-voice',

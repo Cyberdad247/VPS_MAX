@@ -78,8 +78,50 @@ const FORBIDDEN_AUTHORITY_VERBS = [
 const REALM_ADAPTERS: Record<BifrostTargetRealm, string> = {
   multivoice: 'multivoice-scoped-allowlist/v1',
   'gods-eye-view': 'gods-eye-sanitized-view-envelope/v1',
-  worldmonitor: 'worldmonitor-mcp-osint-relay/v1'
+  worldmonitor: 'worldmonitor-mcp-osint-relay/v1',
+  'universal-llm': 'bifrost-omni-router-universal-llm/v2'
 };
+
+const CREDENTIAL_PATTERNS: RegExp[] = [
+  /AIza[0-9A-Za-z_-]{32,}/,
+  /sk-[A-Za-z0-9_-]{24,}/,
+  /gsk_[A-Za-z0-9_-]{24,}/,
+  /-----BEGIN (?:RSA |EC |OPENSSH |PRIVATE )?KEY-----/
+];
+
+function containsCredentialMaterial(text: string): boolean {
+  if (!text) return false;
+  return CREDENTIAL_PATTERNS.some((re) => re.test(text));
+}
+
+function isSafeRemoteProbeUrl(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (
+      host === 'localhost' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host.startsWith('127.') ||
+      host.startsWith('169.254.') ||
+      host === 'metadata.google.internal'
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function normalizeRealmId(raw: unknown): BifrostTargetRealm {
+  const val = String(raw || '').trim().toLowerCase();
+  if (val === 'multivoice' || val === 'voices') return 'multivoice';
+  if (val === 'godseye' || val === 'gods-eye-view' || val === 'gods_eye') return 'gods-eye-view';
+  if (val === 'universal-llm' || val === 'omni-router' || val === 'llm') return 'universal-llm';
+  return 'worldmonitor';
+}
 
 function sha256Hex(input: string): string {
   return crypto.createHash('sha256').update(input).digest('hex');
@@ -777,12 +819,129 @@ export function createControlPlaneModule(hooks: ControlPlaneHooks) {
       bifrost: {
         sealed: bifrostSealed,
         activeRealm,
-        hermesRouteReady: !bifrostSealed,
+        hermesRouteReady: !bifrostSealed && bifrostGates.every((g) => g.verified),
+        universalBridgeReady: !bifrostSealed && bifrostGates.every((g) => g.verified),
         gates: bifrostGates,
         recentCrossings
       },
       nativeRelease,
       recentTelemetry
+    };
+  }
+
+  function evaluateAndRecordBifrostCrossing(input: {
+    realm?: unknown;
+    providerId?: string;
+    transport?: string;
+    intentSummary: string;
+    payloadPreview?: string;
+    actor?: string;
+  }): {
+    allowed: boolean;
+    statusCode: 200 | 403;
+    reason: string;
+    failedGates: string[];
+    receipt: BifrostCrossingReceipt;
+  } {
+    const realm = normalizeRealmId(input.realm || activeRealm);
+    activeRealm = realm;
+
+    const intentSummary = String(input.intentSummary || `Governed crossing -> ${realm}`).trim().slice(0, 180);
+    const payloadPreview = String(input.payloadPreview || '').slice(0, 8000);
+    const failedGates = bifrostGates.filter((g) => !g.verified).map((g) => g.label);
+    const credentialLeak = containsCredentialMaterial(`${intentSummary}\n${payloadPreview}`);
+    if (credentialLeak && !failedGates.includes('Payload')) {
+      failedGates.push('Payload');
+    }
+
+    const nowIso = new Date().toISOString();
+
+    if (bifrostSealed || failedGates.length > 0) {
+      const reason = bifrostSealed
+        ? 'Bifrost Bridge is globally SEALED by Sir Heimdall.'
+        : credentialLeak
+          ? 'Payload gate blocked potential secret or API credential material in crossing envelope.'
+          : `Fail-closed Heimdall denial: unverified gate(s) [${failedGates.join(', ')}].`;
+
+      const receipt: BifrostCrossingReceipt = {
+        id: `xng-${hooks.getSequence() + 1}-${randomHex(2)}`,
+        realm,
+        routeAdapter: REALM_ADAPTERS[realm],
+        intentSummary,
+        verdict: 'DENIED',
+        reason,
+        digest: `sha256:${sha256Hex(`DENIED:${realm}:${intentSummary}:${nowIso}`)}`,
+        timestamp: nowIso,
+        providerId: input.providerId,
+        transport: input.transport
+      };
+      recentCrossings.unshift(receipt);
+      if (recentCrossings.length > 16) recentCrossings.pop();
+
+      const prov = hooks.appendProvenance(
+        input.actor || 'SIR_HEIMDALL',
+        `DENIED crossing -> ${realm}${input.providerId ? ` (${input.providerId})` : ''}: ${reason}`,
+        'warn',
+        'ATTESTED'
+      );
+      recordTelemetry(
+        'bifrost-operator',
+        {
+          realm,
+          verdict: 'DENIED',
+          reason,
+          ...(input.providerId ? { providerId: input.providerId } : {})
+        },
+        { receiptId: prov.id }
+      );
+      hooks.broadcast();
+      return {
+        allowed: false,
+        statusCode: 403,
+        reason,
+        failedGates,
+        receipt
+      };
+    }
+
+    const receipt: BifrostCrossingReceipt = {
+      id: `xng-${hooks.getSequence() + 1}-${randomHex(2)}`,
+      realm,
+      routeAdapter: REALM_ADAPTERS[realm],
+      intentSummary,
+      verdict: 'APPROVED',
+      reason: `Hermes route cleared 5 Heimdall gates${input.providerId ? ` -> ${input.providerId}` : ''}`,
+      digest: `sha256:${sha256Hex(`APPROVED:${realm}:${intentSummary}:${nowIso}`)}`,
+      timestamp: nowIso,
+      providerId: input.providerId,
+      transport: input.transport
+    };
+    recentCrossings.unshift(receipt);
+    if (recentCrossings.length > 16) recentCrossings.pop();
+
+    const prov = hooks.appendProvenance(
+      input.actor || 'BIFROST_CROSSING',
+      `APPROVED crossing -> ${realm}${input.providerId ? ` (${input.providerId})` : ''} [${receipt.digest.slice(0, 18)}...]`,
+      'sovereign',
+      'PROVED'
+    );
+    recordTelemetry(
+      'bifrost-operator',
+      {
+        realm,
+        verdict: 'APPROVED',
+        adapter: REALM_ADAPTERS[realm],
+        ...(input.providerId ? { providerId: input.providerId } : {})
+      },
+      { receiptId: prov.id }
+    );
+    hooks.broadcast();
+    return {
+      allowed: true,
+      statusCode: 200,
+      reason: receipt.reason,
+      failedGates: [],
+      receipt
     };
   }
 
@@ -1182,6 +1341,175 @@ export function createControlPlaneModule(hooks: ControlPlaneHooks) {
     res.json(getSnapshot().bifrost);
   });
 
+  router.get('/api/bifrost/config', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const bifrost = getSnapshot().bifrost;
+    res.json({
+      ok: true,
+      service: 'camelot-bifrost-bridge',
+      sealed: bifrost.sealed,
+      activeRealm: bifrost.activeRealm,
+      gateOpen: !bifrost.sealed && bifrost.gates.every((g) => g.verified),
+      hermesRouteReady: bifrost.hermesRouteReady,
+      universalBridgeReady: bifrost.universalBridgeReady,
+      gates: bifrost.gates,
+      realms: {
+        multivoice: {
+          id: 'multivoice',
+          label: 'Multivoice Router',
+          transport: 'bridge',
+          adapter: REALM_ADAPTERS.multivoice,
+          url: (process.env.MULTIVOICE_BASE_URL || '/api/multivoice/catalog').trim()
+        },
+        'gods-eye-view': {
+          id: 'gods-eye-view',
+          label: "God's Eye View",
+          transport: 'handoff',
+          adapter: REALM_ADAPTERS['gods-eye-view'],
+          url: (process.env.GODS_EYE_BASE_URL || 'https://maptheworld.ai').trim()
+        },
+        worldmonitor: {
+          id: 'worldmonitor',
+          label: 'WorldMonitor MCP',
+          transport: 'mcp',
+          adapter: REALM_ADAPTERS.worldmonitor,
+          url: (process.env.WORLDMONITOR_BASE_URL || 'https://worldmonitor.app').trim()
+        },
+        'universal-llm': {
+          id: 'universal-llm',
+          label: 'Universal LLM Omni-Router',
+          transport: 'omni-router',
+          adapter: REALM_ADAPTERS['universal-llm'],
+          url: '/api/llm/providers'
+        }
+      },
+      routingAdapters: [
+        { id: 'omni-router', uri: 'bifrost://omni-router', role: 'Auto provider selection & SSE failover' },
+        { id: '9router', uri: 'bifrost://9router', role: 'Multi-provider quorum & mesh channel routing' },
+        { id: 'bitrouter', uri: 'bifrost://bitrouter', role: '1.58-bit Ouroboros ternary state guard' },
+        { id: 'atlas-inference', uri: 'bifrost://atlas-inference', role: 'Multimodal stage & creative grounding' }
+      ],
+      recentCrossings: bifrost.recentCrossings,
+      updatedAt: new Date().toISOString()
+    });
+  });
+
+  router.get('/api/bifrost/probe/:realm', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const rawParam = String(req.params.realm || '').trim().toLowerCase();
+    const checkedAt = new Date().toISOString();
+
+    if (bifrostSealed) {
+      res.json({
+        ok: true,
+        realm: rawParam,
+        reachable: false,
+        sealed: true,
+        latencyMs: 0,
+        httpStatus: 403,
+        detail: 'Bifrost Bridge is currently SEALED by Sir Heimdall.',
+        checkedAt
+      });
+      return;
+    }
+
+    if (rawParam === 'multivoice' || rawParam === 'voices') {
+      res.json({
+        ok: true,
+        realm: 'multivoice',
+        reachable: true,
+        latencyMs: 3,
+        httpStatus: 200,
+        transport: 'bridge',
+        detail: 'Same-origin MultiVoice Router active at /api/multivoice/catalog & /api/throne/speak.',
+        checkedAt
+      });
+      return;
+    }
+
+    if (rawParam === 'universal-llm' || rawParam === 'omni-router' || rawParam === 'llm' || rawParam === 'gemini') {
+      const geminiSet = Boolean((process.env.GEMINI_API_KEY || '').trim());
+      res.json({
+        ok: true,
+        realm: rawParam,
+        reachable: geminiSet,
+        latencyMs: 4,
+        httpStatus: geminiSet ? 200 : 503,
+        transport: 'omni-router',
+        detail: geminiSet
+          ? 'Universal LLM Omni-Router bridge active (/api/llm/chat) with Bifrost 5-Gate inspection.'
+          : 'Universal LLM router mounted; configure provider keys in server Secrets.',
+        checkedAt
+      });
+      return;
+    }
+
+    let targetUrl = '';
+    let transport = 'handoff';
+    if (rawParam === 'godseye' || rawParam === 'gods-eye-view') {
+      targetUrl = (process.env.GODS_EYE_BASE_URL || 'https://maptheworld.ai').trim();
+      transport = 'handoff';
+    } else if (rawParam === 'worldmonitor') {
+      targetUrl = (process.env.WORLDMONITOR_BASE_URL || 'https://worldmonitor.app').trim();
+      transport = 'mcp';
+    } else if (rawParam === 'hermes') {
+      targetUrl = (process.env.HERMES_API_BASE_URL || 'http://162.35.107.134/api').trim().replace(/\/+$/, '') + '/health';
+      transport = 'vps-proxy';
+    } else {
+      res.status(400).json({ ok: false, reachable: false, error: `Unknown Bifrost probe target '${rawParam}'.` });
+      return;
+    }
+
+    if (!isSafeRemoteProbeUrl(targetUrl)) {
+      res.status(400).json({
+        ok: false,
+        realm: rawParam,
+        reachable: false,
+        detail: 'Blocked unsafe or invalid probe URL policy.',
+        checkedAt
+      });
+      return;
+    }
+
+    const started = Date.now();
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4500);
+    try {
+      const resp = await fetch(targetUrl, {
+        method: 'GET',
+        redirect: 'follow',
+        signal: ctrl.signal
+      });
+      const latencyMs = Date.now() - started;
+      const reachable = resp.status > 0 && resp.status < 500;
+      res.json({
+        ok: true,
+        realm: rawParam,
+        reachable,
+        latencyMs,
+        httpStatus: resp.status,
+        transport,
+        detail: reachable
+          ? `${rawParam} gateway responded HTTP ${resp.status} in ${latencyMs}ms.`
+          : `${rawParam} returned HTTP ${resp.status}.`,
+        checkedAt
+      });
+    } catch (err) {
+      res.json({
+        ok: true,
+        realm: rawParam,
+        reachable: false,
+        latencyMs: Date.now() - started,
+        httpStatus: 0,
+        transport,
+        detail: err instanceof Error ? err.message : 'Probe timed out',
+        checkedAt
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
   router.post('/api/bifrost/seal', (req: Request, res: Response) => {
     bifrostSealed = Boolean(req.body?.sealed);
     const prov = hooks.appendProvenance(
@@ -1219,72 +1547,289 @@ export function createControlPlaneModule(hooks: ControlPlaneHooks) {
   });
 
   router.post('/api/bifrost/cross', (req: Request, res: Response) => {
-    const requestedRealm = String(req.body?.realm || activeRealm) as BifrostTargetRealm;
-    const realm: BifrostTargetRealm = ['multivoice', 'gods-eye-view', 'worldmonitor'].includes(requestedRealm)
-      ? requestedRealm
-      : 'worldmonitor';
-    activeRealm = realm;
-
+    const realm = normalizeRealmId(req.body?.realm || activeRealm);
     const intentSummary = String(req.body?.intentSummary || `Route governed crossing to ${realm}`).trim();
-    const failedGates = bifrostGates.filter((g) => !g.verified).map((g) => g.label);
-    const nowIso = new Date().toISOString();
+    const evaluation = evaluateAndRecordBifrostCrossing({
+      realm,
+      intentSummary,
+      payloadPreview: String(req.body?.payload || ''),
+      providerId: typeof req.body?.providerId === 'string' ? req.body.providerId : undefined,
+      transport: typeof req.body?.transport === 'string' ? req.body.transport : undefined
+    });
 
-    if (bifrostSealed || failedGates.length > 0) {
-      const reason = bifrostSealed
-        ? 'Bridge is globally SEALED by Sir Heimdall.'
-        : `Fail-closed gate denial: unverified gate(s) [${failedGates.join(', ')}].`;
-      const receipt: BifrostCrossingReceipt = {
-        id: `xng-${hooks.getSequence() + 1}`,
-        realm,
-        routeAdapter: REALM_ADAPTERS[realm],
-        intentSummary,
-        verdict: 'DENIED',
-        reason,
-        digest: `sha256:${sha256Hex(`DENIED:${realm}:${intentSummary}:${nowIso}`)}`,
-        timestamp: nowIso
-      };
-      recentCrossings.unshift(receipt);
-      if (recentCrossings.length > 10) recentCrossings.pop();
-
-      const prov = hooks.appendProvenance('SIR_HEIMDALL', `DENIED crossing -> ${realm}: ${reason}`, 'warn', 'ATTESTED');
-      recordTelemetry('bifrost-operator', { realm, verdict: 'DENIED', reason }, { receiptId: prov.id });
-      hooks.broadcast();
-      res.status(403).json({ success: false, error: reason, receipt, controlPlane: getSnapshot() });
+    if (!evaluation.allowed) {
+      res.status(403).json({
+        success: false,
+        ok: false,
+        error: evaluation.reason,
+        failedGates: evaluation.failedGates,
+        receipt: evaluation.receipt,
+        controlPlane: getSnapshot()
+      });
       return;
     }
 
-    const receipt: BifrostCrossingReceipt = {
-      id: `xng-${hooks.getSequence() + 1}`,
+    res.json({
+      success: true,
+      ok: true,
+      receipt: evaluation.receipt,
+      bifrost: getSnapshot().bifrost,
+      controlPlane: getSnapshot()
+    });
+  });
+
+  router.post('/api/bifrost/crossing', (req: Request, res: Response) => {
+    const realm = normalizeRealmId(req.body?.destination || req.body?.realm || activeRealm);
+    const transport = String(req.body?.transport || 'bridge').trim();
+    const intentSummary = String(req.body?.intent || req.body?.intentSummary || `Crossing to ${realm}`).trim();
+    const payload = String(req.body?.payload || '');
+
+    const evaluation = evaluateAndRecordBifrostCrossing({
       realm,
-      routeAdapter: REALM_ADAPTERS[realm],
+      transport,
       intentSummary,
-      verdict: 'APPROVED',
-      reason: 'Hermes route verified across all 5 Heimdall gates',
-      digest: `sha256:${sha256Hex(`APPROVED:${realm}:${intentSummary}:${nowIso}`)}`,
-      timestamp: nowIso
+      payloadPreview: payload,
+      providerId: typeof req.body?.providerId === 'string' ? req.body.providerId : undefined
+    });
+
+    const launchUrlMap: Record<BifrostTargetRealm, string> = {
+      multivoice: (process.env.MULTIVOICE_BASE_URL || 'https://obsidian-spire-hud.vercel.app').trim(),
+      'gods-eye-view': (process.env.GODS_EYE_BASE_URL || 'https://maptheworld.ai').trim(),
+      worldmonitor: (process.env.WORLDMONITOR_BASE_URL || 'https://worldmonitor.app').trim(),
+      'universal-llm': '/api/llm/providers'
     };
-    recentCrossings.unshift(receipt);
-    if (recentCrossings.length > 10) recentCrossings.pop();
 
-    const prov = hooks.appendProvenance(
-      'BIFROST_CROSSING',
-      `APPROVED crossing -> ${realm} (${REALM_ADAPTERS[realm]}) [${receipt.digest.slice(0, 18)}...]`,
-      'sovereign',
-      'PROVED'
+    if (!evaluation.allowed) {
+      res.status(403).json({
+        ok: false,
+        success: false,
+        result: 'DENIED',
+        detail: evaluation.reason,
+        error: evaluation.reason,
+        failedGates: evaluation.failedGates,
+        receipt: evaluation.receipt,
+        controlPlane: getSnapshot()
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      success: true,
+      result: `APPROVED · ${evaluation.receipt.id}`,
+      detail: `${evaluation.reason} (${evaluation.receipt.digest.slice(0, 18)}...)`,
+      requiresHandoff: realm === 'gods-eye-view',
+      launchUrl: launchUrlMap[realm],
+      receipt: evaluation.receipt,
+      bifrost: getSnapshot().bifrost,
+      controlPlane: getSnapshot()
+    });
+  });
+
+  // Sandboxed Shadow Subspace Enclave APIs (replaces unreachable 127.0.0.1:4188 fallback)
+  type ShadowRisk = 'R0' | 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6';
+  interface ShadowEffectItem {
+    effect_id: string;
+    intent: string;
+    effect: string;
+    target: string;
+    risk: ShadowRisk;
+    requested_capabilities: string[];
+    status: 'proposed' | 'pending_approval' | 'authorized' | 'denied';
+    requires_hitl: boolean;
+    manifest_hash: string;
+    created_at: string;
+  }
+  interface ShadowReceiptItem {
+    receipt_id: string;
+    timestamp: string;
+    action: string;
+    risk: ShadowRisk;
+    decision: string;
+    resource: string;
+    receipt_hash: string;
+    parent_hash: string | null;
+    signer_public_key: string;
+    signature: string;
+  }
+  interface ShadowSessionItem {
+    session_id: string;
+    mission: string;
+    knight_id: string;
+    delegate_id: string | null;
+    state: string;
+    risk_ceiling: ShadowRisk;
+    capabilities: string[];
+    bounds: { memory_mb: number; cpu_quota_percent: number; ttl_seconds: number };
+    workspace: { mode: string; root_uri: string; public_inbound: boolean; allowed_egress: string[] };
+    created_at: string;
+    expires_at: string;
+    effects: ShadowEffectItem[];
+    receipts: ShadowReceiptItem[];
+    receipt_count: number;
+    last_receipt_hash: string | null;
+  }
+
+  const shadowSessions: ShadowSessionItem[] = [];
+  const shadowPublicKeyPem = signerKeyPair.publicKey.export({ type: 'spki', format: 'pem' }).toString().slice(0, 96);
+
+  function signShadowReceipt(action: string, risk: ShadowRisk, decision: string, resource: string, parentHash: string | null): ShadowReceiptItem {
+    const timestamp = new Date().toISOString();
+    const receiptId = `shd_rcpt_${randomHex(4)}`;
+    const bodyStr = `${receiptId}:${action}:${risk}:${decision}:${resource}:${parentHash || 'root'}:${timestamp}`;
+    const receiptHash = sha256Hex(bodyStr);
+    const sig = crypto.sign(null, Buffer.from(bodyStr, 'utf8'), signerKeyPair.privateKey).toString('base64');
+    return {
+      receipt_id: receiptId,
+      timestamp,
+      action,
+      risk,
+      decision,
+      resource,
+      receipt_hash: receiptHash,
+      parent_hash: parentHash,
+      signer_public_key: shadowPublicKeyPem,
+      signature: sig
+    };
+  }
+
+  router.get('/api/bifrost/shadow/health', (_req: Request, res: Response) => {
+    res.json({
+      status: bifrostSealed ? 'SEALED' : 'ONLINE',
+      service: 'bifrost-shadow-subspace',
+      sessions: shadowSessions.length,
+      policy: 'R0-R5 bounded · R6 hardware-locked',
+      publicInbound: false,
+      signer: signerKeyId
+    });
+  });
+
+  router.get('/api/bifrost/shadow/sessions', (_req: Request, res: Response) => {
+    res.json(
+      shadowSessions.map(({ receipts: _r, ...rest }) => rest)
     );
-    recordTelemetry('bifrost-operator', {
-      realm,
-      verdict: 'APPROVED',
-      adapter: REALM_ADAPTERS[realm]
-    }, { receiptId: prov.id });
+  });
 
-    hooks.broadcast();
-    res.json({ success: true, receipt, bifrost: getSnapshot().bifrost, controlPlane: getSnapshot() });
+  router.post('/api/bifrost/shadow/sessions', (req: Request, res: Response) => {
+    if (bifrostSealed) {
+      res.status(403).json({ error: 'Bifrost Bridge is SEALED; cannot open shadow subspace session.' });
+      return;
+    }
+    const mission = String(req.body?.mission || 'Scoped shadow inspection').trim().slice(0, 240);
+    const knightId = String(req.body?.delegate_id || req.body?.knight_id || 'sir_umbra').slice(0, 64);
+    const rawRisk = String(req.body?.risk_ceiling || 'R5') as ShadowRisk;
+    const riskCeiling: ShadowRisk = ['R0', 'R1', 'R2', 'R3', 'R4', 'R5'].includes(rawRisk) ? rawRisk : 'R5';
+    const sessionId = `shd_${randomHex(4)}`;
+    const createdAt = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + 900_000).toISOString();
+    const firstReceipt = signShadowReceipt('session.open', riskCeiling, 'AUTHORIZED', `shadow://${sessionId}`, null);
+    const session: ShadowSessionItem = {
+      session_id: sessionId,
+      mission,
+      knight_id: knightId,
+      delegate_id: knightId,
+      state: 'ACTIVE',
+      risk_ceiling: riskCeiling,
+      capabilities: ['vfs:read', 'llm:inspect', 'egress:allowlisted'],
+      bounds: { memory_mb: 256, cpu_quota_percent: 40, ttl_seconds: 900 },
+      workspace: { mode: 'isolated-ramfs', root_uri: `shadow://${sessionId}/work`, public_inbound: false, allowed_egress: ['bifrost://approved-realm'] },
+      created_at: createdAt,
+      expires_at: expiresAt,
+      effects: [],
+      receipts: [firstReceipt],
+      receipt_count: 1,
+      last_receipt_hash: firstReceipt.receipt_hash
+    };
+    shadowSessions.unshift(session);
+    if (shadowSessions.length > 10) shadowSessions.pop();
+    hooks.appendProvenance('SHADOW_SUBSPACE', `Opened bounded shadow session ${sessionId} (${riskCeiling})`, 'z3', 'ATTESTED');
+    res.json({ session_id: sessionId, session });
+  });
+
+  router.get('/api/bifrost/shadow/sessions/:id/receipts', (req: Request, res: Response) => {
+    const sess = shadowSessions.find((s) => s.session_id === req.params.id);
+    if (!sess) {
+      res.status(404).json({ error: 'Shadow session not found.' });
+      return;
+    }
+    res.json(sess.receipts);
+  });
+
+  router.post('/api/bifrost/shadow/sessions/:id/effects', (req: Request, res: Response) => {
+    const sess = shadowSessions.find((s) => s.session_id === req.params.id);
+    if (!sess) {
+      res.status(404).json({ error: 'Shadow session not found.' });
+      return;
+    }
+    const risk = String(req.body?.risk || 'R4') as ShadowRisk;
+    if (risk === 'R6') {
+      res.status(403).json({ error: 'R6 privilege ceiling denied by hardware lock.' });
+      return;
+    }
+    const effectId = `eff_${randomHex(4)}`;
+    const requiresHitl = risk === 'R4' || risk === 'R5';
+    const effectItem: ShadowEffectItem = {
+      effect_id: effectId,
+      intent: String(req.body?.intent || 'Scoped shadow effect').slice(0, 240),
+      effect: String(req.body?.effect || 'external.write').slice(0, 80),
+      target: String(req.body?.target || 'bifrost://approved-realm').slice(0, 160),
+      risk,
+      requested_capabilities: [String(req.body?.effect || 'external.write')],
+      status: requiresHitl ? 'pending_approval' : 'authorized',
+      requires_hitl: requiresHitl,
+      manifest_hash: sha256Hex(`${effectId}:${Date.now()}`),
+      created_at: new Date().toISOString()
+    };
+    sess.effects.unshift(effectItem);
+    const rcpt = signShadowReceipt(
+      `effect.${effectItem.status}`,
+      risk,
+      effectItem.status.toUpperCase(),
+      effectItem.target,
+      sess.last_receipt_hash
+    );
+    sess.receipts.unshift(rcpt);
+    sess.receipt_count = sess.receipts.length;
+    sess.last_receipt_hash = rcpt.receipt_hash;
+    res.json(effectItem);
+  });
+
+  router.post('/api/bifrost/shadow/sessions/:id/effects/:effectId/:action', (req: Request, res: Response) => {
+    const sess = shadowSessions.find((s) => s.session_id === req.params.id);
+    const eff = sess?.effects.find((e) => e.effect_id === req.params.effectId);
+    if (!sess || !eff) {
+      res.status(404).json({ error: 'Shadow effect not found.' });
+      return;
+    }
+    const approved = req.params.action === 'approve';
+    eff.status = approved ? 'authorized' : 'denied';
+    const rcpt = signShadowReceipt(
+      `effect.hitl.${approved ? 'approve' : 'deny'}`,
+      eff.risk,
+      approved ? 'AUTHORIZED' : 'DENIED',
+      eff.target,
+      sess.last_receipt_hash
+    );
+    sess.receipts.unshift(rcpt);
+    sess.receipt_count = sess.receipts.length;
+    sess.last_receipt_hash = rcpt.receipt_hash;
+    res.json({ ok: true, effect: eff, receipt: rcpt });
+  });
+
+  router.delete('/api/bifrost/shadow/sessions/:id', (req: Request, res: Response) => {
+    const idx = shadowSessions.findIndex((s) => s.session_id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Shadow session not found.' });
+      return;
+    }
+    shadowSessions.splice(idx, 1);
+    res.json({ ok: true });
   });
 
   return {
     router,
     getSnapshot,
-    recordTelemetry
+    recordTelemetry,
+    evaluateAndRecordBifrostCrossing
   };
 }

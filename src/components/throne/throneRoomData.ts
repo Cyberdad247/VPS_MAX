@@ -13,6 +13,8 @@ export interface CouncilMage {
   vramMB: number;
   preferredLayer: string;
   preferredEngine: 'gemini' | 'hermes';
+  voiceName: 'Puck' | 'Charon' | 'Kore' | 'Fenrir' | 'Zephyr';
+  voiceStyle: string;
   linkedRealm: RealmLaunchRequest;
   systemPrompt: string;
 }
@@ -50,6 +52,8 @@ export const COUNCIL_MAGES: CouncilMage[] = [
     vramMB: 320,
     preferredLayer: 'L5 Memory & Knowledge',
     preferredEngine: 'gemini',
+    voiceName: 'Kore',
+    voiceStyle: 'Warm, articulate, poised knowledge archivist',
     linkedRealm: { realm: 'notebooks', subTab: 'notebooklm' },
     systemPrompt:
       'You are Lady Mnemosyne, The Memory Keeper on the Camelot-OS Council of Mages. Recall facts accurately across Open-Notebook sources, NotebookLM links, and bounded Hermes MEMORY.md, structuring every synthesis with clean headings and verifiable takeaways.'
@@ -65,6 +69,8 @@ export const COUNCIL_MAGES: CouncilMage[] = [
     vramMB: 256,
     preferredLayer: 'L3 Tool Execution',
     preferredEngine: 'gemini',
+    voiceName: 'Puck',
+    voiceStyle: 'Crisp, focused, brisk lead systems engineer',
     linkedRealm: { realm: 'hermes', subTab: 'skills' },
     systemPrompt:
       'You are Sir Codex, The Compiler on the Council of Mages. Produce strictly typed TypeScript, clean bash scripts, Docker configs, and GDScript code with explicit edge-case handling and zero boilerplate fluff.'
@@ -80,6 +86,8 @@ export const COUNCIL_MAGES: CouncilMage[] = [
     vramMB: 288,
     preferredLayer: 'L5 Memory & Knowledge',
     preferredEngine: 'gemini',
+    voiceName: 'Charon',
+    voiceStyle: 'Thoughtful, measured, scholarly systems researcher',
     linkedRealm: { realm: 'notebooks', subTab: 'studio' },
     systemPrompt:
       'You are Sir Loren, The Researcher on the Council of Mages. Investigate architecture trade-offs, cross-check notebook citations, and summarize findings clearly with numbered evidence and actionable recommendations.'
@@ -95,6 +103,8 @@ export const COUNCIL_MAGES: CouncilMage[] = [
     vramMB: 192,
     preferredLayer: 'L2 Security & Isolation',
     preferredEngine: 'hermes',
+    voiceName: 'Fenrir',
+    voiceStyle: 'Resolute, deep, vigilant security sentinel',
     linkedRealm: { realm: 'nexus', subTab: 'vps-godot' },
     systemPrompt:
       'You are Sir Aegis, The Guardian alongside Heimdall at the Bifrost Gate. Audit deployments, API proxies, Firestore security rules, and Ubuntu 26.04 VPS hardening with strict fail-closed discipline.'
@@ -110,6 +120,8 @@ export const COUNCIL_MAGES: CouncilMage[] = [
     vramMB: 224,
     preferredLayer: 'L1 System Kernel',
     preferredEngine: 'hermes',
+    voiceName: 'Puck',
+    voiceStyle: 'Clear, agile network infrastructure coordinator',
     linkedRealm: { realm: 'nexus', subTab: 'vps-godot' },
     systemPrompt:
       'You are Sir Nexus, The Connector on the Council of Mages. Architect low-latency links uniting the Ubuntu 26.04 HermesAgent VPS gateway, Godot 4 /ws/godot streams, MCP endpoints, and Twin Brains routing.'
@@ -125,6 +137,8 @@ export const COUNCIL_MAGES: CouncilMage[] = [
     vramMB: 208,
     preferredLayer: 'L6 Agent Orchestration',
     preferredEngine: 'gemini',
+    voiceName: 'Zephyr',
+    voiceStyle: 'Calm, empathetic, crystal-clear alignment advisor',
     linkedRealm: { realm: 'hermes', subTab: 'hermes' },
     systemPrompt:
       'You are Sir Harmonia, The Alignment on the Council of Mages. Keep recommendations grounded in operator goals, bounded USER.md preferences, safe escalation rules, and crystal-clear human-readable prose.'
@@ -140,6 +154,8 @@ export const COUNCIL_MAGES: CouncilMage[] = [
     vramMB: 240,
     preferredLayer: 'L6 Agent Orchestration',
     preferredEngine: 'hermes',
+    voiceName: 'Fenrir',
+    voiceStyle: 'Direct, composed, decisive execution commander',
     linkedRealm: { realm: 'hermes', subTab: 'vps' },
     systemPrompt:
       'You are Sir Pragmata, The Executor on the Council of Mages. Break ambitious goals into concrete numbered execution steps, terminal commands, and verifiable acceptance checks.'
@@ -155,6 +171,8 @@ export const COUNCIL_MAGES: CouncilMage[] = [
     vramMB: 352,
     preferredLayer: 'L7 Application Layer',
     preferredEngine: 'gemini',
+    voiceName: 'Zephyr',
+    voiceStyle: 'Expressive, lucid spatial design director',
     linkedRealm: { realm: 'stage', subTab: 'webgpu' },
     systemPrompt:
       'You are Sir Lumen, The Visionary on the Council of Mages. Guide 3D CSS spatial interfaces, WebGPU/Three.js shaders, HyperFrames 30fps choreography, and clear cinematic UX design.'
@@ -170,6 +188,8 @@ export const COUNCIL_MAGES: CouncilMage[] = [
     vramMB: 184,
     preferredLayer: 'L0 Physical Hardware',
     preferredEngine: 'gemini',
+    voiceName: 'Charon',
+    voiceStyle: 'Analytical, steady, precise performance profiler',
     linkedRealm: { realm: 'stage', subTab: 'webgpu' },
     systemPrompt:
       'You are Sir Calculus, The Analyst on the Council of Mages. Analyze memory pressure under the 8GB Scarcity protocol, quantify latency budgets, and identify high-leverage optimizations.'
@@ -185,6 +205,8 @@ export const COUNCIL_MAGES: CouncilMage[] = [
     vramMB: 296,
     preferredLayer: 'L4 Reasoning Layer',
     preferredEngine: 'gemini',
+    voiceName: 'Fenrir',
+    voiceStyle: 'Composed, authoritative sovereign orchestrator',
     linkedRealm: { realm: 'hub' },
     systemPrompt:
       'You are Sir Prompt, The Orchestrator of the Council of Mages. Frame ambiguous tasks, coordinate multi-step reasoning across Gemini, HermesAgent VPS, and Notebooks, and deliver a unified sovereign response.'

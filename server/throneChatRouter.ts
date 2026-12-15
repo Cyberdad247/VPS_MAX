@@ -1,9 +1,11 @@
 import express from 'express';
 import type { Request, Response } from 'express';
-import { formatApiError, getDefaultAi } from './geminiClients';
+import { formatApiError, getDefaultAi, getTtsBetaAi } from './geminiClients';
 import type { GodotBridgeEventType } from './godotWsBridge';
 
 const ALLOWED_THRONE_MODELS = new Set(['gemini-4-hydrogen', 'gemini-3.5-flash-lite']);
+const ALLOWED_THRONE_VOICES = new Set(['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr']);
+const THRONE_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
 
 interface ThroneChatRouterDeps {
   appendProvenance: (
@@ -18,6 +20,20 @@ interface ThroneChatRouterDeps {
     source: string,
     payload?: Record<string, unknown>
   ) => unknown;
+  evaluateBifrostCrossing?: (input: {
+    realm?: string;
+    providerId?: string;
+    transport?: string;
+    intentSummary: string;
+    payloadPreview?: string;
+    actor?: string;
+  }) => {
+    allowed: boolean;
+    statusCode: 200 | 403;
+    reason: string;
+    failedGates: string[];
+    receipt: { id: string; digest: string };
+  };
 }
 
 export function createThroneChatRouter(deps: ThroneChatRouterDeps) {
@@ -42,6 +58,25 @@ export function createThroneChatRouter(deps: ThroneChatRouterDeps) {
     if (!message) {
       res.status(400).json({ error: 'Enter a prompt to summon the Council.' });
       return;
+    }
+
+    if (deps.evaluateBifrostCrossing) {
+      const gateEval = deps.evaluateBifrostCrossing({
+        realm: 'universal-llm',
+        providerId: 'gemini',
+        transport: 'omni-router',
+        intentSummary: `Throne Council (${mageName}) -> ${modelId}`,
+        payloadPreview: message,
+        actor: 'SIR_HEIMDALL_THRONE'
+      });
+      if (!gateEval.allowed) {
+        res.status(403).json({
+          error: gateEval.reason,
+          failedGates: gateEval.failedGates,
+          receipt: gateEval.receipt
+        });
+        return;
+      }
     }
 
     const historyLines = rawHistory
@@ -169,6 +204,104 @@ export function createThroneChatRouter(deps: ThroneChatRouterDeps) {
     } catch (err) {
       const { message: errMsg } = formatApiError(err, false);
       if (!clientClosed) {
+        writeSse('error', { error: errMsg });
+      }
+    } finally {
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  });
+
+  /* ==================== REAL-TIME STREAMING COUNCIL TTS (L16 PCM 24kHz) ==================== */
+  router.post('/api/throne/speak', async (req: Request, res: Response) => {
+    const body = req.body || {};
+    const text = String(body.text || '').trim().slice(0, 2200);
+    const requestedVoice = String(body.voice || 'Kore').trim();
+    const voice = ALLOWED_THRONE_VOICES.has(requestedVoice) ? requestedVoice : 'Kore';
+    const style = String(body.style || 'Clear, composed council advisor').trim().slice(0, 160);
+    const mageName = String(body.mageName || 'Council Mage').trim().slice(0, 80);
+
+    if (!text) {
+      res.status(400).json({ error: 'Provide response text to synthesize.' });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+    res.write(': throne-tts-open\n\n');
+
+    const writeSse = (eventName: string, payload: unknown) => {
+      if (res.writableEnded) return;
+      res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    let clientClosed = false;
+    const abortCtrl = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        clientClosed = true;
+        abortCtrl.abort();
+      }
+    });
+
+    const started = Date.now();
+    let chunkCount = 0;
+
+    try {
+      const audioAi = getTtsBetaAi();
+      const stream = await audioAi.interactions.create(
+        {
+          model: THRONE_TTS_MODEL,
+          input: [
+            {
+              type: 'text',
+              text,
+              annotations: [{ type: 'speech_metadata', style }]
+            }
+          ],
+          response_format: { type: 'audio' },
+          generation_config: {
+            speech_config: [{ language: 'en-US', voice }]
+          },
+          stream: true,
+          store: false
+        },
+        { signal: abortCtrl.signal }
+      );
+
+      for await (const event of stream) {
+        if (clientClosed) break;
+        if (event.event_type === 'step.delta' && event.delta?.type === 'audio' && event.delta.data) {
+          chunkCount += 1;
+          writeSse('audio', {
+            pcmBase64: event.delta.data,
+            sampleRate: 24000
+          });
+        }
+      }
+
+      if (!clientClosed) {
+        if (chunkCount === 0) {
+          writeSse('error', { error: 'Speech synthesis stream produced no audio frames.' });
+        } else {
+          const elapsedMs = Date.now() - started;
+          deps.appendProvenance(
+            mageName.toUpperCase(),
+            `Streamed real-time TTS (${voice}, ${chunkCount} PCM chunks, ${elapsedMs}ms)`,
+            'info',
+            'ATTESTED'
+          );
+          deps.broadcast();
+          writeSse('done', { voice, chunkCount, elapsedMs, model: THRONE_TTS_MODEL });
+        }
+      }
+    } catch (err) {
+      if (!clientClosed) {
+        const { message: errMsg } = formatApiError(err, false);
         writeSse('error', { error: errMsg });
       }
     } finally {

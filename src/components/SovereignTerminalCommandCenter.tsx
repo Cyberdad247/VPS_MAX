@@ -52,7 +52,7 @@ const initialLines: TerminalLine[] = [
   { id: 2, kind: 'info', text: 'Type help for commands. Ctrl/Cmd+K focuses the command line.' },
 ];
 
-const BIFROST_URL = ((import.meta as any).env?.VITE_BIFROST_URL || 'http://127.0.0.1:4188').replace(/\/$/, '');
+const BIFROST_URL = ((import.meta as any).env?.VITE_BIFROST_URL || '').replace(/\/$/, '');
 
 export const SovereignTerminalCommandCenter: React.FC = () => {
   const [mode, setMode] = useState<BattleMode>('battle');

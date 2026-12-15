@@ -10,6 +10,7 @@ interface ThroneRightHudProps {
   bifrostSealed: boolean;
   groundedSourceCount: number;
   vpsReachable: boolean | null;
+  isSpeaking?: boolean;
   onNavigateRealm: (req: RealmLaunchRequest) => void;
   onOpenSecurityDrawer: () => void;
 }
@@ -21,6 +22,7 @@ export const ThroneRightHud: React.FC<ThroneRightHudProps> = ({
   bifrostSealed,
   groundedSourceCount,
   vpsReachable,
+  isSpeaking = false,
   onNavigateRealm,
   onOpenSecurityDrawer
 }) => {
@@ -110,8 +112,13 @@ export const ThroneRightHud: React.FC<ThroneRightHudProps> = ({
           </div>
         </div>
 
-        <div className="text-[11px] font-mono text-slate-300 pt-1 border-t border-cyan-500/15">
-          <div className="text-slate-400 mb-1">Core Directives</div>
+        <div className="text-[11px] font-mono text-slate-300 pt-1 border-t border-cyan-500/15 space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-slate-400">Core Directives</span>
+            <span className={isSpeaking ? 'text-cyan-200 font-semibold' : 'text-slate-400'}>
+              Voice: {activeMage.voiceName}{isSpeaking ? ' (Speaking)' : ''}
+            </span>
+          </div>
           <div className="text-cyan-100 truncate">{activeMage.directives.join(' · ')}</div>
         </div>
 

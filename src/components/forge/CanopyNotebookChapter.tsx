@@ -90,7 +90,8 @@ export const CanopyNotebookChapter: React.FC<CanopyNotebookChapterProps> = ({
   const [synthError, setSynthError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Live Hermes VPS grounded notebook bridge state
+  // Live Universal LLM / Hermes VPS grounded notebook bridge state
+  const [universalProvider, setUniversalProvider] = useState<string>('auto');
   const [hermesPrompt, setHermesPrompt] = useState(
     'Synthesize key operational decisions from these notebook sources for our Ubuntu 26.04 VPS.'
   );
@@ -276,30 +277,95 @@ export const CanopyNotebookChapter: React.FC<CanopyNotebookChapterProps> = ({
       .slice(0, 6000);
 
     try {
-      const res = await fetch('/api/hermes/chat', {
+      const started = Date.now();
+      const res = await fetch('/api/llm/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          prompt: hermesPrompt.trim(),
+          providerId: universalProvider,
+          mageName: 'Lady Mnemosyne · Canopy Grounded Synthesis',
+          layerFocus: 'L5 Memory & Knowledge',
+          message: hermesPrompt.trim(),
           notebookContext
         })
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
+
+      if (!res.ok || !res.body) {
+        const errData = await res.json().catch(() => ({}));
         setHermesBridgeError(
-          data.error ||
-            'HermesAgent VPS did not respond. Verify HERMES_API_BEARER_KEY in server Secrets.'
+          errData.error ||
+            'Universal LLM route returned an error. Check server Secrets or Bifrost 5-Gate status.'
         );
         return;
       }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      let evName = 'message';
+      let fullReply = '';
+      let usedModel = universalProvider;
+      let elapsedMs = 0;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop() ?? '';
+        for (const rawLine of lines) {
+          const line = rawLine.trimEnd();
+          if (!line) {
+            evName = 'message';
+            continue;
+          }
+          if (line.startsWith('event:')) {
+            evName = line.slice(6).trim();
+          } else if (line.startsWith('data:')) {
+            const payloadStr = line.slice(5).trim();
+            if (!payloadStr) continue;
+            try {
+              const p = JSON.parse(payloadStr) as {
+                text?: string;
+                error?: string;
+                providerId?: string;
+                modelId?: string;
+                elapsedMs?: number;
+              };
+              if (evName === 'delta' && p.text) {
+                fullReply += p.text;
+                if (p.providerId) usedModel = `${p.providerId}:${p.modelId || ''}`;
+                setHermesBridgeResult({
+                  reply: fullReply,
+                  model: usedModel,
+                  latencyMs: Date.now() - started
+                });
+              } else if (evName === 'done') {
+                elapsedMs = p.elapsedMs || Date.now() - started;
+                usedModel = `${p.providerId || universalProvider}:${p.modelId || ''}`;
+              } else if (evName === 'error') {
+                setHermesBridgeError(p.error || 'Universal LLM stream failed.');
+                return;
+              }
+            } catch {
+              // ignore non-json comments
+            }
+          }
+        }
+      }
+
+      if (!fullReply.trim()) {
+        setHermesBridgeError('Universal LLM returned an empty response.');
+        return;
+      }
       setHermesBridgeResult({
-        reply: String(data.reply || ''),
-        model: String(data.model || 'hermes-agent'),
-        latencyMs: Number(data.latencyMs || 0)
+        reply: fullReply,
+        model: usedModel,
+        latencyMs: elapsedMs || Date.now() - started
       });
-      onTriggerReward(`Hermes VPS reasoned over ${chosenSources.length} Canopy sources`, 50);
+      onTriggerReward(`${usedModel} reasoned over ${chosenSources.length} Canopy sources`, 50);
     } catch {
-      setHermesBridgeError('Network error while contacting /api/hermes/chat.');
+      setHermesBridgeError('Network error while contacting /api/llm/chat.');
     } finally {
       setIsAskingHermes(false);
     }
@@ -833,19 +899,35 @@ export const CanopyNotebookChapter: React.FC<CanopyNotebookChapterProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-mono text-amber-300">
                     <Server className="w-4 h-4 shrink-0" />
-                    <span>Ask HermesAgent VPS · Grounded in Selected Sources</span>
+                    <span>Universal LLM &amp; Hermes Bridge · Grounded in Sources</span>
                   </div>
                   <span className="text-[11px] font-mono text-slate-400 tabular-nums">
-                    162.35.107.134/api · {selectedSourceIds.length || activeNotebook.sources.length} Sources Attached
+                    Bifrost 5-Gate · {selectedSourceIds.length || activeNotebook.sources.length} Sources Attached
                   </span>
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-3">
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <select
+                    aria-label="Select Universal LLM provider for grounded synthesis"
+                    value={universalProvider}
+                    onChange={(e) => setUniversalProvider(e.target.value)}
+                    className="px-3 py-2.5 min-h-[40px] bg-[#01070a] border border-cyan-500/25 text-xs font-mono text-cyan-100 focus:outline-none focus:border-amber-400 cursor-pointer"
+                  >
+                    <option value="auto">Omni-Router (Auto)</option>
+                    <option value="hermes">HermesAgent VPS</option>
+                    <option value="gemini">Google Gemini</option>
+                    <option value="openai">OpenAI</option>
+                    <option value="anthropic">Anthropic Claude</option>
+                    <option value="openrouter">OpenRouter</option>
+                    <option value="groq">Groq LPU</option>
+                    <option value="deepseek">DeepSeek</option>
+                    <option value="ollama">Ollama Local</option>
+                  </select>
                   <input
                     type="text"
                     value={hermesPrompt}
                     onChange={(e) => setHermesPrompt(e.target.value)}
-                    placeholder="Ask your Ubuntu 26.04 HermesAgent VPS to reason over the checked Open-Notebook sources..."
+                    placeholder="Reason over the checked Open-Notebook sources via Bifrost..."
                     className="flex-1 px-3.5 py-2.5 min-h-[40px] bg-[#01070a] border border-cyan-500/25 text-xs text-cyan-50 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
                   />
                   <button
@@ -854,7 +936,7 @@ export const CanopyNotebookChapter: React.FC<CanopyNotebookChapterProps> = ({
                     className="px-4 py-2.5 min-h-[40px] bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#01070a] text-xs font-mono font-semibold flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Server className="w-3.5 h-3.5" />
-                    <span>{isAskingHermes ? 'Querying VPS...' : 'Ask Hermes VPS'}</span>
+                    <span>{isAskingHermes ? 'Routing...' : 'Run Grounded'}</span>
                   </button>
                 </div>
 
