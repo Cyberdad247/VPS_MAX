@@ -263,6 +263,16 @@ export const NEXUS_ROUTES: NexusServiceRoute[] = [
     realmId: 'bifrost',
     summary: 'Omni-router inference selector governing Bifrost gates, HyperFrames, Omni Video, and Genie 4.',
     target: { kind: 'chapter', chapterId: 'rivers' }
+  },
+  {
+    id: 'gitea-forge',
+    name: 'GIT FORGE MCP',
+    uri: 'bifrost://git-forge',
+    baseLatencyMs: 9,
+    status: 'active',
+    realmId: 'bifrost',
+    summary: 'Self-hosted Gitea REST & MCP server proxy with branch protection, Payload secret scan, and Shadow Subspace R5 mirror governance.',
+    target: { kind: 'chapter', chapterId: 'nexus' }
   }
 ];
 

@@ -9,6 +9,7 @@ import {
   Check,
   Command,
   Copy,
+  GitBranch,
   Layers,
   Mic,
   Pause,
@@ -77,6 +78,8 @@ interface ThroneRoomWorkspaceProps {
     latencyMs: number;
   };
   isTourPlaying?: boolean;
+  externalPrompt?: string | null;
+  onConsumeExternalPrompt?: () => void;
   onToggleTour?: () => void;
   onNavigateRealm: (req: RealmLaunchRequest) => void;
   onOpenSecurityDrawer: () => void;
@@ -239,6 +242,8 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
   bifrostSealed,
   vpsStatusSummary,
   isTourPlaying = false,
+  externalPrompt = null,
+  onConsumeExternalPrompt,
   onToggleTour,
   onNavigateRealm,
   onOpenSecurityDrawer,
@@ -285,6 +290,14 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+
+  // Receive Gitea issue/PR context dispatched from Git Forge
+  useEffect(() => {
+    if (!externalPrompt) return;
+    setActiveMageId('sir_codex');
+    setDraft(externalPrompt);
+    onConsumeExternalPrompt?.();
+  }, [externalPrompt, onConsumeExternalPrompt]);
 
   // Real-time Council Speech Synthesis toggle & state
   const [autoSpeak, setAutoSpeak] = useState<boolean>(() => {
@@ -1523,6 +1536,19 @@ export const ThroneRoomWorkspace: React.FC<ThroneRoomWorkspaceProps> = ({
                       Sources
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      audioEngine.playClick();
+                      onNavigateRealm({ realm: 'nexus', subTab: 'git-forge' });
+                    }}
+                    title="Open Self-Hosted Gitea Git Forge & MCP Bridge"
+                    className="px-2.5 py-1 min-h-[30px] border border-cyan-500/25 bg-[#020d14] hover:border-amber-400/60 text-[11px] font-mono text-slate-300 hover:text-amber-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <GitBranch className="w-3 h-3" />
+                    <span>Git Forge</span>
+                  </button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">

@@ -180,7 +180,7 @@ export interface RetentionReport {
 }
 
 export type BifrostGateId = 'identity' | 'integrity' | 'intent' | 'payload' | 'access';
-export type BifrostTargetRealm = 'multivoice' | 'gods-eye-view' | 'worldmonitor' | 'universal-llm';
+export type BifrostTargetRealm = 'multivoice' | 'gods-eye-view' | 'worldmonitor' | 'universal-llm' | 'git-forge';
 
 export interface BifrostGateStatus {
   id: BifrostGateId;
@@ -209,6 +209,7 @@ export interface BifrostStateSnapshot {
   activeRealm: BifrostTargetRealm;
   hermesRouteReady: boolean;
   universalBridgeReady: boolean;
+  gitForgeReady?: boolean;
   gates: BifrostGateStatus[];
   recentCrossings: BifrostCrossingReceipt[];
 }

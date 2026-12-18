@@ -1,5 +1,5 @@
 import React, { useEffect, useState, type CSSProperties } from 'react';
-import { ArrowRight, Compass, Maximize2, Mic, Server, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Compass, GitBranch, Maximize2, Mic, Server, ShieldCheck } from 'lucide-react';
 import { useCamelotRuntime } from '../../runtime/CamelotRuntimeContext';
 import type { WorldTreeChapterId } from '../../types/forgeTypes';
 import { audioEngine } from '../../utils/audioEngine';
@@ -13,14 +13,16 @@ import {
 } from './realmHubData';
 import { WorldTreeSigil } from './WorldTreeSigil';
 import { VpsGodotBridgePanel } from './VpsGodotBridgePanel';
+import { GitForgePanel } from './GitForgePanel';
 import { MultivoiceRouterPanel } from '../multimodal/MultivoiceRouterPanel';
 import { BifrostFiveGateConsole } from '../controlplane/BifrostFiveGateConsole';
 import { BifrostScrollExperience } from '../BifrostScrollExperience';
 
 interface TheNexusSectionProps {
   compactHeader?: boolean;
-  requestedTab?: 'vps-godot' | 'fabric' | 'voice' | 'bifrost';
+  requestedTab?: 'vps-godot' | 'fabric' | 'voice' | 'bifrost' | 'git-forge';
   onFocusMode?: () => void;
+  onSendGitContextToThrone?: (promptText: string) => void;
   onOpenChannel: (
     realm: HubRealm,
     routeLabel: string,
@@ -43,6 +45,7 @@ export const TheNexusSection: React.FC<TheNexusSectionProps> = ({
   compactHeader = false,
   requestedTab,
   onFocusMode,
+  onSendGitContextToThrone,
   onOpenChannel,
   onJumpToChapter,
   onOpenLiveVoice,
@@ -50,7 +53,7 @@ export const TheNexusSection: React.FC<TheNexusSectionProps> = ({
 }) => {
   const runtime = useCamelotRuntime();
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
-  const [nexusTab, setNexusTab] = useState<'vps-godot' | 'fabric' | 'voice' | 'bifrost'>(
+  const [nexusTab, setNexusTab] = useState<'vps-godot' | 'fabric' | 'voice' | 'bifrost' | 'git-forge'>(
     requestedTab || 'vps-godot'
   );
 
@@ -75,6 +78,7 @@ export const TheNexusSection: React.FC<TheNexusSectionProps> = ({
       {[
         { id: 'vps-godot' as const, label: 'VPS & Godot Bridge', icon: Server },
         { id: 'bifrost' as const, label: 'Bifrost Bridge', icon: ShieldCheck },
+        { id: 'git-forge' as const, label: 'Git Forge (Gitea)', icon: GitBranch },
         { id: 'fabric' as const, label: 'Orbital Fabric', icon: Compass },
         { id: 'voice' as const, label: 'MultiVoice Router', icon: Mic }
       ].map((t) => {
@@ -203,6 +207,13 @@ export const TheNexusSection: React.FC<TheNexusSectionProps> = ({
 
             <BifrostScrollExperience embedded onTriggerReward={onTriggerReward} />
           </div>
+        )}
+
+        {nexusTab === 'git-forge' && (
+          <GitForgePanel
+            onSendContextToThrone={onSendGitContextToThrone}
+            onTriggerReward={onTriggerReward}
+          />
         )}
 
         {nexusTab === 'voice' && (

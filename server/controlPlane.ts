@@ -79,7 +79,8 @@ const REALM_ADAPTERS: Record<BifrostTargetRealm, string> = {
   multivoice: 'multivoice-scoped-allowlist/v1',
   'gods-eye-view': 'gods-eye-sanitized-view-envelope/v1',
   worldmonitor: 'worldmonitor-mcp-osint-relay/v1',
-  'universal-llm': 'bifrost-omni-router-universal-llm/v2'
+  'universal-llm': 'bifrost-omni-router-universal-llm/v2',
+  'git-forge': 'gitea-mcp-zero-trust-bridge/v1'
 };
 
 const CREDENTIAL_PATTERNS: RegExp[] = [
@@ -120,6 +121,7 @@ function normalizeRealmId(raw: unknown): BifrostTargetRealm {
   if (val === 'multivoice' || val === 'voices') return 'multivoice';
   if (val === 'godseye' || val === 'gods-eye-view' || val === 'gods_eye') return 'gods-eye-view';
   if (val === 'universal-llm' || val === 'omni-router' || val === 'llm') return 'universal-llm';
+  if (val === 'git-forge' || val === 'gitea' || val === 'git') return 'git-forge';
   return 'worldmonitor';
 }
 
@@ -821,6 +823,7 @@ export function createControlPlaneModule(hooks: ControlPlaneHooks) {
         activeRealm,
         hermesRouteReady: !bifrostSealed && bifrostGates.every((g) => g.verified),
         universalBridgeReady: !bifrostSealed && bifrostGates.every((g) => g.verified),
+        gitForgeReady: !bifrostSealed && bifrostGates.every((g) => g.verified),
         gates: bifrostGates,
         recentCrossings
       },
@@ -1381,13 +1384,21 @@ export function createControlPlaneModule(hooks: ControlPlaneHooks) {
           transport: 'omni-router',
           adapter: REALM_ADAPTERS['universal-llm'],
           url: '/api/llm/providers'
+        },
+        'git-forge': {
+          id: 'git-forge',
+          label: 'Self-Hosted Git Forge (Gitea MCP)',
+          transport: 'mcp',
+          adapter: REALM_ADAPTERS['git-forge'],
+          url: '/api/git/status'
         }
       },
       routingAdapters: [
         { id: 'omni-router', uri: 'bifrost://omni-router', role: 'Auto provider selection & SSE failover' },
         { id: '9router', uri: 'bifrost://9router', role: 'Multi-provider quorum & mesh channel routing' },
         { id: 'bitrouter', uri: 'bifrost://bitrouter', role: '1.58-bit Ouroboros ternary state guard' },
-        { id: 'atlas-inference', uri: 'bifrost://atlas-inference', role: 'Multimodal stage & creative grounding' }
+        { id: 'atlas-inference', uri: 'bifrost://atlas-inference', role: 'Multimodal stage & creative grounding' },
+        { id: 'gitea-mcp', uri: 'bifrost://git-forge', role: 'Self-hosted Gitea REST & MCP zero-trust bridge' }
       ],
       recentCrossings: bifrost.recentCrossings,
       updatedAt: new Date().toISOString()
@@ -1441,6 +1452,73 @@ export function createControlPlaneModule(hooks: ControlPlaneHooks) {
           : 'Universal LLM router mounted; configure provider keys in server Secrets.',
         checkedAt
       });
+      return;
+    }
+
+    if (rawParam === 'git-forge' || rawParam === 'gitea' || rawParam === 'git') {
+      const giteaBase = (process.env.GITEA_BASE_URL || '').trim().replace(/\/+$/, '');
+      const giteaToken = (process.env.GITEA_BOT_TOKEN || '').trim();
+      if (!giteaBase) {
+        res.json({
+          ok: true,
+          realm: 'git-forge',
+          reachable: false,
+          latencyMs: 2,
+          httpStatus: 503,
+          transport: 'mcp',
+          detail: 'Gitea bridge mounted (/api/git/* & /api/git/mcp). Set GITEA_BASE_URL and GITEA_BOT_TOKEN in server Secrets to connect your VPS instance.',
+          checkedAt
+        });
+        return;
+      }
+      if (!isSafeRemoteProbeUrl(giteaBase)) {
+        res.status(400).json({
+          ok: false,
+          realm: 'git-forge',
+          reachable: false,
+          detail: 'Blocked unsafe GITEA_BASE_URL target.',
+          checkedAt
+        });
+        return;
+      }
+      const startedGitea = Date.now();
+      const ctrlGitea = new AbortController();
+      const timerGitea = setTimeout(() => ctrlGitea.abort(), 4500);
+      try {
+        const giteaResp = await fetch(`${giteaBase}/api/v1/version`, {
+          method: 'GET',
+          headers: giteaToken ? { Authorization: `token ${giteaToken}` } : undefined,
+          signal: ctrlGitea.signal
+        });
+        const latencyMs = Date.now() - startedGitea;
+        const versionData = await giteaResp.json().catch(() => null);
+        const reachable = giteaResp.ok;
+        res.json({
+          ok: true,
+          realm: 'git-forge',
+          reachable,
+          latencyMs,
+          httpStatus: giteaResp.status,
+          transport: 'mcp',
+          detail: reachable
+            ? `Gitea ${versionData?.version ? `v${versionData.version} ` : ''}online (${latencyMs}ms) behind Bifrost 5-Gate inspection.`
+            : `Gitea responded HTTP ${giteaResp.status}. Verify GITEA_BASE_URL & GITEA_BOT_TOKEN.`,
+          checkedAt
+        });
+      } catch (err) {
+        res.json({
+          ok: true,
+          realm: 'git-forge',
+          reachable: false,
+          latencyMs: Date.now() - startedGitea,
+          httpStatus: 0,
+          transport: 'mcp',
+          detail: err instanceof Error ? err.message : 'Gitea probe timed out',
+          checkedAt
+        });
+      } finally {
+        clearTimeout(timerGitea);
+      }
       return;
     }
 
@@ -1596,7 +1674,8 @@ export function createControlPlaneModule(hooks: ControlPlaneHooks) {
       multivoice: (process.env.MULTIVOICE_BASE_URL || 'https://obsidian-spire-hud.vercel.app').trim(),
       'gods-eye-view': (process.env.GODS_EYE_BASE_URL || 'https://maptheworld.ai').trim(),
       worldmonitor: (process.env.WORLDMONITOR_BASE_URL || 'https://worldmonitor.app').trim(),
-      'universal-llm': '/api/llm/providers'
+      'universal-llm': '/api/llm/providers',
+      'git-forge': (process.env.GITEA_BASE_URL || '/api/git/status').trim()
     };
 
     if (!evaluation.allowed) {
@@ -1826,10 +1905,86 @@ export function createControlPlaneModule(hooks: ControlPlaneHooks) {
     res.json({ ok: true });
   });
 
+  function proposeShadowEffect(input: {
+    mission: string;
+    knightId?: string;
+    intent: string;
+    effect: string;
+    target: string;
+    risk?: 'R3' | 'R4' | 'R5';
+  }) {
+    let sess = shadowSessions.find((s) => s.knight_id === (input.knightId || 'sir_codex') && s.state === 'ACTIVE');
+    if (!sess) {
+      const sessionId = `shd_${randomHex(4)}`;
+      const createdAt = new Date().toISOString();
+      const expiresAt = new Date(Date.now() + 900_000).toISOString();
+      const firstReceipt = signShadowReceipt('session.open', 'R5', 'AUTHORIZED', `shadow://${sessionId}`, null);
+      sess = {
+        session_id: sessionId,
+        mission: input.mission.slice(0, 240),
+        knight_id: (input.knightId || 'sir_codex').slice(0, 64),
+        delegate_id: (input.knightId || 'sir_codex').slice(0, 64),
+        state: 'ACTIVE',
+        risk_ceiling: 'R5',
+        capabilities: ['git:branch', 'git:pr', 'git:mirror:hitl'],
+        bounds: { memory_mb: 256, cpu_quota_percent: 40, ttl_seconds: 900 },
+        workspace: {
+          mode: 'isolated-ramfs',
+          root_uri: `shadow://${sessionId}/git-forge`,
+          public_inbound: false,
+          allowed_egress: ['bifrost://git-forge']
+        },
+        created_at: createdAt,
+        expires_at: expiresAt,
+        effects: [],
+        receipts: [firstReceipt],
+        receipt_count: 1,
+        last_receipt_hash: firstReceipt.receipt_hash
+      };
+      shadowSessions.unshift(sess);
+      if (shadowSessions.length > 10) shadowSessions.pop();
+    }
+
+    const risk: ShadowRisk = input.risk || 'R5';
+    const effectId = `eff_${randomHex(4)}`;
+    const effectItem: ShadowEffectItem = {
+      effect_id: effectId,
+      intent: input.intent.slice(0, 240),
+      effect: input.effect.slice(0, 80),
+      target: input.target.slice(0, 160),
+      risk,
+      requested_capabilities: [input.effect.slice(0, 80)],
+      status: 'pending_approval',
+      requires_hitl: true,
+      manifest_hash: sha256Hex(`${effectId}:${input.target}:${Date.now()}`),
+      created_at: new Date().toISOString()
+    };
+    sess.effects.unshift(effectItem);
+    const rcpt = signShadowReceipt(
+      'effect.pending_approval',
+      risk,
+      'PENDING_HITL',
+      effectItem.target,
+      sess.last_receipt_hash
+    );
+    sess.receipts.unshift(rcpt);
+    sess.receipt_count = sess.receipts.length;
+    sess.last_receipt_hash = rcpt.receipt_hash;
+    hooks.appendProvenance(
+      'SHADOW_SUBSPACE',
+      `HITL approval queued (${risk}) -> ${effectItem.effect} on ${effectItem.target}`,
+      'warn',
+      'PENDING'
+    );
+    hooks.broadcast();
+    return { sessionId: sess.session_id, effect: effectItem, receipt: rcpt };
+  }
+
   return {
     router,
     getSnapshot,
     recordTelemetry,
-    evaluateAndRecordBifrostCrossing
+    evaluateAndRecordBifrostCrossing,
+    proposeShadowEffect
   };
 }

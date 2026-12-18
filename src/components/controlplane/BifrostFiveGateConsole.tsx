@@ -25,6 +25,7 @@ interface BifrostFiveGateConsoleProps {
 
 const REALM_OPTIONS: Array<{ id: BifrostTargetRealm; label: string; scope: string }> = [
   { id: 'universal-llm', label: 'Universal LLM', scope: 'Omni-Router 5-Gate' },
+  { id: 'git-forge', label: 'Git Forge (Gitea)', scope: 'Self-Hosted MCP Bridge' },
   { id: 'worldmonitor', label: 'WorldMonitor', scope: 'MCP / OSINT Relay' },
   { id: 'gods-eye-view', label: "God's Eye View", scope: 'Sanitized Spatial Envelope' },
   { id: 'multivoice', label: 'Multivoice', scope: 'Scoped Persona Allowlist' }

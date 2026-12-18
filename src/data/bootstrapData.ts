@@ -480,6 +480,26 @@ export const BOOTSTRAP_PHASES: BootstrapPhase[] = [
       '[UI-TEST] GET https://camelot.invisionedmarketing.com -> HTTP 200 OK ("Camelot-OS vMAX OMEGA TITAN")',
       '[SYSTEM HALT] Baremetal Hub is fully operational. ⚜️_SOVEREIGN_TRUTH'
     ]
+  },
+  {
+    id: 9,
+    title: 'Phase 9: Self-Hosted Git Forge (Native Gitea + Caddy HTTPS + MCP)',
+    subtitle: 'Bare-metal Go Gitea binary bounded to 512MB RAM via systemd on host Postgres, Caddy TLS & Bifrost MCP',
+    commands: [
+      'sudo -u postgres createdb -O camelot camelot_gitea || true',
+      'sudo install -m 755 /tmp/gitea /usr/local/bin/gitea',
+      'sudo systemctl enable --now camelot-gitea',
+      'sudo systemctl reload caddy && curl -s http://127.0.0.1:3030/api/v1/version'
+    ],
+    description: 'Provisions a bare-metal native Gitea Go server (zero Docker) reusing host PostgreSQL with a systemd MemoryMax=512M cgroup cap, Caddy Let’s Encrypt HTTPS, branch-protected bot token, and Bifrost /api/git/mcp integration.',
+    status: 'pending',
+    estimatedSeconds: 25,
+    logs: [
+      '[POSTGRES] Created database camelot_gitea owned by role camelot',
+      '[GITEA] Started native /usr/local/bin/gitea on 127.0.0.1:3030 (systemd MemoryMax=512M)',
+      '[CADDY] Issued automatic Let’s Encrypt TLS certificate for git.yourdomain.com',
+      '[BIFROST] Mounted /api/git/mcp & HMAC-SHA256 /api/git/webhook behind 5 Heimdall gates'
+    ]
   }
 ];
 
@@ -595,6 +615,22 @@ export const CAMELOT_SERVICES: CamelotService[] = [
     description: 'High-throughput Go agent dispatching endpoint. Connects Sovereign directives to WASI workers.',
     zeroTrustRole: 'Agent Orchestration Pipeline',
     systemdExec: '/usr/local/bin/camelot-agent-api',
+    z3Verified: true
+  },
+  {
+    id: 'gitea_forge',
+    name: 'Gitea Git Forge',
+    unitName: 'camelot-gitea.service',
+    language: 'Go',
+    category: 'core_orchestration',
+    allocatedRamMB: 256,
+    cgroupLimitMB: 512,
+    currentRamMB: 192,
+    port: 3030,
+    status: 'active',
+    description: 'Bare-metal native Go Git forge (zero Docker) fronted by Caddy HTTPS and bridged via Bifrost /api/git/mcp with branch protection.',
+    zeroTrustRole: 'Private Source Control & Agent PR Forge',
+    systemdExec: '/usr/local/bin/gitea web --config /etc/gitea/app.ini',
     z3Verified: true
   },
 

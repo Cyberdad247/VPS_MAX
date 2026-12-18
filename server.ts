@@ -18,11 +18,21 @@ import { createHermesVpsRouter } from './server/hermesVpsRouter';
 import { createThroneChatRouter } from './server/throneChatRouter';
 import { createMediaForgeRouter } from './server/mediaForgeRouter';
 import { createUniversalLlmRouter } from './server/universalLlmRouter';
+import { createGiteaRouter } from './server/giteaRouter';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT || 3000);
+function resolvePort(): number {
+  const idx = process.argv.indexOf('--port');
+  if (idx !== -1 && process.argv[idx + 1]) {
+    const parsed = Number(process.argv[idx + 1]);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return Number(process.env.PORT || 3000);
+}
+
+const PORT = resolvePort();
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 // Authoritative Server-Side State for Camelot-OS vMAX Cloud Brain
@@ -528,7 +538,14 @@ function broadcastSnapshot(eventType = 'cloud-brain-sync') {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '12mb' }));
+  app.use(
+    express.json({
+      limit: '12mb',
+      verify: (req, _res, buf) => {
+        (req as Request & { rawBody?: Buffer }).rawBody = buf;
+      }
+    })
+  );
   app.use(controlPlane.router);
   app.use(
     createForgeRouter({
@@ -587,6 +604,15 @@ async function startServer() {
       appendProvenance,
       broadcast: () => broadcastSnapshot('cloud-brain-sync'),
       emitGodotEvent: godotBridge.emitEvent
+    })
+  );
+  app.use(
+    createGiteaRouter({
+      appendProvenance,
+      broadcast: () => broadcastSnapshot('cloud-brain-sync'),
+      emitGodotEvent: godotBridge.emitEvent,
+      evaluateBifrostCrossing: controlPlane.evaluateAndRecordBifrostCrossing,
+      proposeShadowEffect: controlPlane.proposeShadowEffect
     })
   );
 
@@ -814,13 +840,45 @@ async function startServer() {
   }, 2500);
 
   // Vite dev middleware or Production Static Build
+  // Bind port 3000 immediately so platform health probes succeed without waiting on Vite cold-start
+  let viteMiddleware: express.RequestHandler | null = null;
+  let viteInitError: Error | null = null;
+  let viteReadyPromise: Promise<void> | null = null;
+
   if (!IS_PROD) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa'
+    viteReadyPromise = (async () => {
+      try {
+        const { createServer: createViteServer } = await import('vite');
+        const vite = await createViteServer({
+          server: { middlewareMode: true, hmr: false },
+          appType: 'spa'
+        });
+        viteMiddleware = vite.middlewares;
+      } catch (err) {
+        viteInitError = err instanceof Error ? err : new Error(String(err));
+        console.error('[CAMELOT-OS vMAX] Vite middleware failed to initialize:', viteInitError);
+      }
+    })();
+
+    app.use((req: Request, res: Response, next) => {
+      if (viteMiddleware) {
+        viteMiddleware(req, res, next);
+        return;
+      }
+      if (viteInitError) {
+        res.status(500).send(`Vite dev middleware error: ${viteInitError.message}`);
+        return;
+      }
+      viteReadyPromise
+        ?.then(() => {
+          if (viteMiddleware) {
+            viteMiddleware(req, res, next);
+          } else {
+            res.status(503).send('Dev server initializing...');
+          }
+        })
+        .catch(next);
     });
-    app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
@@ -832,6 +890,18 @@ async function startServer() {
   const httpServer = http.createServer(app);
   attachLiveVoiceBridge(httpServer);
   godotBridge.attach(httpServer);
+
+  httpServer.on('error', (err) => {
+    console.error('[CAMELOT-OS vMAX] HTTP server error:', err);
+    process.exit(1);
+  });
+
+  const shutdown = () => {
+    httpServer.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 2000).unref();
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`[CAMELOT-OS vMAX] Full-Stack Sovereign Server listening on http://0.0.0.0:${PORT}`);

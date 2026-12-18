@@ -4,6 +4,7 @@ import {
   Cpu,
   ExternalLink,
   Eye,
+  GitBranch,
   Globe2,
   Headphones,
   Lock,
@@ -18,7 +19,7 @@ import {
 import { useCamelotRuntime } from '../runtime/CamelotRuntimeContext';
 import type { BifrostGateId, BifrostTargetRealm } from '../types/controlPlane';
 
-type RealmId = 'universal-llm' | 'multivoice' | 'godseye' | 'worldmonitor';
+type RealmId = 'universal-llm' | 'git-forge' | 'multivoice' | 'godseye' | 'worldmonitor';
 type ProbeState = 'idle' | 'probing' | 'online' | 'offline';
 
 interface CrossingResult {
@@ -54,6 +55,17 @@ const REALMS: Record<
     intent: 'Authorize governed Universal LLM inference across Bifrost Omni-Router.',
     url: '/api/llm/providers',
     repo: 'bifrost://omni-router'
+  },
+  'git-forge': {
+    controlRealm: 'git-forge',
+    label: 'Self-Hosted Git Forge (Gitea)',
+    eyebrow: 'GITEA REST + MCP ZERO-TRUST BRIDGE',
+    description:
+      'Connect autonomous Council agents and local Ollama models to your private VPS Gitea forge with branch protection, Payload secret scanning, and R5 Shadow Subspace approvals.',
+    transport: 'mcp',
+    intent: 'Inspect self-hosted Gitea repositories and open feature branches via Bifrost MCP.',
+    url: '/api/git/status',
+    repo: 'bifrost://git-forge'
   },
   multivoice: {
     controlRealm: 'multivoice',
@@ -107,6 +119,7 @@ export const BifrostScrollExperience: React.FC<BifrostScrollExperienceProps> = (
   const [payload, setPayload] = useState('');
   const [probeState, setProbeState] = useState<Record<RealmId, { state: ProbeState; detail?: string; latencyMs?: number }>>({
     'universal-llm': { state: 'idle' },
+    'git-forge': { state: 'idle' },
     multivoice: { state: 'idle' },
     godseye: { state: 'idle' },
     worldmonitor: { state: 'idle' }
@@ -196,6 +209,7 @@ export const BifrostScrollExperience: React.FC<BifrostScrollExperienceProps> = (
 
   const realmIcon = (realm: RealmId) => {
     if (realm === 'universal-llm') return <Cpu className="w-5 h-5 text-cyan-300" />;
+    if (realm === 'git-forge') return <GitBranch className="w-5 h-5 text-amber-300" />;
     if (realm === 'multivoice') return <Headphones className="w-5 h-5 text-emerald-300" />;
     if (realm === 'godseye') return <Eye className="w-5 h-5 text-amber-300" />;
     return <Globe2 className="w-5 h-5 text-purple-300" />;

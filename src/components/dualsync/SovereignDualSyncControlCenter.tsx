@@ -137,7 +137,8 @@ export const SovereignDualSyncControlCenter: React.FC = () => {
   >('notebooklm');
   const [hermesSubTab, setHermesSubTab] = useState<'vps' | 'hermes' | 'skills' | 'chat'>('vps');
   const [stageSubTab, setStageSubTab] = useState<'webgpu' | 'foundry' | 'magnitude'>('webgpu');
-  const [nexusSubTab, setNexusSubTab] = useState<'vps-godot' | 'fabric' | 'voice' | 'bifrost'>('vps-godot');
+  const [nexusSubTab, setNexusSubTab] = useState<'vps-godot' | 'fabric' | 'voice' | 'bifrost' | 'git-forge'>('vps-godot');
+  const [pendingGitPrompt, setPendingGitPrompt] = useState<string | null>(null);
 
   const [activeStratumId, setActiveStratumId] = useState<StratumId>('apex');
   const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
@@ -415,7 +416,7 @@ export const SovereignDualSyncControlCenter: React.FC = () => {
     } else if (req.realm === 'stage' && req.subTab) {
       setStageSubTab(req.subTab as 'webgpu' | 'foundry' | 'magnitude');
     } else if (req.realm === 'nexus' && req.subTab) {
-      setNexusSubTab(req.subTab as 'vps-godot' | 'fabric' | 'voice' | 'bifrost');
+      setNexusSubTab(req.subTab as 'vps-godot' | 'fabric' | 'voice' | 'bifrost' | 'git-forge');
     }
 
     if (req.realm === 'notebooks') setActiveStratumId('brains');
@@ -753,6 +754,15 @@ export const SovereignDualSyncControlCenter: React.FC = () => {
         onSelect: () => navigateToRealm({ realm: 'nexus', subTab: 'bifrost' })
       },
       {
+        id: 'studio-git-forge',
+        group: 'Studios & Bridges',
+        label: 'Self-Hosted Git Forge (Gitea MCP)',
+        description: 'Inspect self-hosted Gitea repos, issues, branches, PRs, webhooks & R5 HITL mirroring',
+        keywords: 'gitea git github self-host mcp branch pr issue mirror caddy',
+        icon: PALETTE_ICONS.Server,
+        onSelect: () => navigateToRealm({ realm: 'nexus', subTab: 'git-forge' })
+      },
+      {
         id: 'action-live-voice',
         group: 'System Tools & Actions',
         label: liveVoiceOpen ? 'Close Live Voice Console' : 'Open Live Voice Console',
@@ -1024,6 +1034,8 @@ export const SovereignDualSyncControlCenter: React.FC = () => {
             bifrostSealed={bifrostSealed}
             vpsStatusSummary={vpsStatusSummary}
             isTourPlaying={isTourPlaying}
+            externalPrompt={pendingGitPrompt}
+            onConsumeExternalPrompt={() => setPendingGitPrompt(null)}
             onToggleTour={() => setIsTourPlaying((v) => !v)}
             onNavigateRealm={navigateToRealm}
             onOpenSecurityDrawer={() => toggleDrawer('bifrost')}
@@ -1142,6 +1154,10 @@ export const SovereignDualSyncControlCenter: React.FC = () => {
           <TheNexusSection
             requestedTab={nexusSubTab}
             onFocusMode={() => openFocusMode('nexus')}
+            onSendGitContextToThrone={(promptText) => {
+              setPendingGitPrompt(promptText);
+              navigateToRealm({ realm: 'throne' });
+            }}
             onOpenChannel={handleOpenChannelLaunch}
             onJumpToChapter={jumpToChapter}
             onOpenLiveVoice={() => setLiveVoiceOpen(true)}
@@ -1316,6 +1332,10 @@ export const SovereignDualSyncControlCenter: React.FC = () => {
                 <TheNexusSection
                   compactHeader
                   requestedTab={nexusSubTab}
+                  onSendGitContextToThrone={(promptText) => {
+                    setPendingGitPrompt(promptText);
+                    navigateToRealm({ realm: 'throne' });
+                  }}
                   onOpenChannel={handleOpenChannelLaunch}
                   onJumpToChapter={jumpToChapter}
                   onOpenLiveVoice={() => setLiveVoiceOpen(true)}

@@ -332,6 +332,85 @@ ss -tulpn | grep -E '7687|6333|5432|9000'
 cd ~/Camelot-VPS && cargo test --package harness-adversarial --release`,
     verificationQuery: 'sudo ufw status verbose | grep 2603:6010:fb00:2e52:8831:f263:3cd7:1bfb',
     evidenceRef: 'receipt://sovereign_gauntlet_verified'
+  },
+  {
+    id: 9,
+    title: '9. Self-Hosted Git Forge (Native Gitea + Caddy HTTPS)',
+    subtitle: 'Bare-metal Go Gitea binary reusing host PostgreSQL with systemd 512MB cgroup cap & Gitea MCP',
+    category: 'SERVICES',
+    status: 'pending',
+    description: 'Installs the native bare-metal Gitea Go binary as a systemd service bounded to 512 MB RAM behind Caddy automatic HTTPS, creates a branch-protected sir-codex-bot account, and links /api/git/mcp + signed webhooks into Bifrost.',
+    details: [
+      { label: 'Runtime & Memory Cap', value: 'Native Go binary · systemd MemoryMax=512M (zero Docker)' },
+      { label: 'Shared Database', value: 'Reuses host PostgreSQL 16 (127.0.0.1:5432, db: camelot_gitea)' },
+      { label: 'Reverse Proxy & TLS', value: 'Caddy automatic Let’s Encrypt HTTPS -> 127.0.0.1:3030' },
+      { label: 'Agent Safety', value: 'sir-codex-bot restricted to feature branches & PRs (main protected)' }
+    ],
+    commandSnippet: `# 1. Create Gitea database on existing host PostgreSQL
+sudo -u postgres createdb -O camelot camelot_gitea || true
+
+# 2. Install bare-metal Gitea Go binary (zero Docker)
+sudo useradd -r -m -d /var/lib/gitea -s /bin/bash gitea || true
+sudo mkdir -p /etc/gitea /var/lib/gitea/{custom,data,log}
+sudo chown -R gitea:gitea /var/lib/gitea && sudo chmod 750 /var/lib/gitea
+sudo chown root:gitea /etc/gitea && sudo chmod 770 /etc/gitea
+curl -fsSL -o /tmp/gitea https://dl.gitea.com/gitea/1.23.6/gitea-1.23.6-linux-amd64
+sudo install -m 755 /tmp/gitea /usr/local/bin/gitea
+
+# 3. Configure bare-metal Gitea (/etc/gitea/app.ini) bound to 127.0.0.1:3030
+sudo tee /etc/gitea/app.ini << 'EOF'
+[server]
+HTTP_ADDR = 127.0.0.1
+HTTP_PORT = 3030
+DOMAIN = git.yourdomain.com
+ROOT_URL = https://git.yourdomain.com/
+
+[database]
+DB_TYPE = postgres
+HOST = 127.0.0.1:5432
+NAME = camelot_gitea
+USER = camelot
+PASSWD = change-me
+
+[service]
+DISABLE_REGISTRATION = true
+EOF
+sudo chown root:gitea /etc/gitea/app.ini && sudo chmod 640 /etc/gitea/app.ini
+
+# 4. Install systemd service with cgroups v2 512 MB cap
+sudo tee /etc/systemd/system/camelot-gitea.service << 'EOF'
+[Unit]
+Description=Camelot-OS Native Gitea Git Forge
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=gitea
+Group=gitea
+WorkingDirectory=/var/lib/gitea
+ExecStart=/usr/local/bin/gitea web --config /etc/gitea/app.ini
+Restart=always
+Slice=camelot-control.slice
+MemoryMax=512M
+Environment=USER=gitea HOME=/var/lib/gitea GITEA_WORK_DIR=/var/lib/gitea
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload && sudo systemctl enable --now camelot-gitea
+
+# 5. Configure Caddy automatic HTTPS (/etc/caddy/Caddyfile)
+sudo tee -a /etc/caddy/Caddyfile << 'EOF'
+git.yourdomain.com {
+    reverse_proxy 127.0.0.1:3030
+}
+EOF
+sudo systemctl reload caddy
+
+# 6. Verify native Gitea API
+curl -s http://127.0.0.1:3030/api/v1/version`,
+    verificationQuery: 'curl -s http://127.0.0.1:3030/api/v1/version',
+    evidenceRef: 'receipt://gitea_caddy_mcp_deployed'
   }
 ];
 
@@ -396,15 +475,16 @@ export const VpsHubInitiationConsole: React.FC<{
   // Run Full Stack Initiation
   const runFullStackInitiation = async () => {
     setIsDeployingAll(true);
-    addLog(`🚀 INITIATING FULL CAMELOT-VPS HUB SUITE ON 162.35.107.134 (8 PHASES)...`);
+    const total = INITIATION_PHASES_DATA.length;
+    addLog(`🚀 INITIATING FULL CAMELOT-VPS HUB SUITE ON 162.35.107.134 (${total} PHASES)...`);
 
-    for (let i = 1; i <= 8; i++) {
+    for (let i = 1; i <= total; i++) {
       setSelectedPhaseId(i);
       setPhases(prev => prev.map(p => p.id === i ? { ...p, status: 'running' } : p));
-      addLog(`[PHASE ${i}/8]: Executing ${INITIATION_PHASES_DATA[i-1].title}...`);
+      addLog(`[PHASE ${i}/${total}]: Executing ${INITIATION_PHASES_DATA[i-1].title}...`);
       await new Promise(r => setTimeout(r, 600));
       setPhases(prev => prev.map(p => p.id === i ? { ...p, status: 'completed' } : p));
-      addLog(`[PHASE ${i}/8]: Verified OK. Checkpoint emitted.`);
+      addLog(`[PHASE ${i}/${total}]: Verified OK. Checkpoint emitted.`);
     }
 
     setIsDeployingAll(false);
